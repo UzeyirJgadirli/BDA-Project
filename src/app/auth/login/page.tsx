@@ -62,7 +62,7 @@ export default function LoginPage() {
       saveSession(res.token, res.user);
 
       // redirect to next page (adjust later with your team)
-      router.push("/"); // or "/home" / "/match"
+      router.push("/desk"); // or "/home" / "/match"
     } catch (e: any) {
       setErrors((prev) => ({
         ...prev,
