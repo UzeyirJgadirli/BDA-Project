@@ -1,0 +1,30 @@
+.loadingMobile {
+    animation: shrinkGrow 2.5s ease-in-out infinite;
+}
+
+@keyframes shrinkGrow {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(0.75);
+    }
+}
+
+.cloud1 {
+    animation: moveRight 4s linear infinite alternate;
+}
+
+.cloud2 {
+    animation: moveRight 4s linear infinite 1.5s alternate;
+}
+
+@keyframes moveRight {
+    0% {
+        left: -50%;
+    }
+    100% {
+        left: 150%;
+    }
+}
