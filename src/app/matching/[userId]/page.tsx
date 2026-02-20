@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { sendMatchRequest } from "@/services";
 
 export default function Connecting() {
     const [timeLeft, setTimeLeft] = useState(30);
@@ -15,6 +17,36 @@ export default function Connecting() {
 
         return () => clearInterval(interval);
     }, []);
+
+    const router = useRouter();
+    const params = useParams<{ userId?: string }>();
+
+    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
+
+    useEffect(() => {
+        async () => {
+            try {
+                if (!params.userId) {
+                    throw new Error("User ID is required");
+                }
+
+                const response = await sendMatchRequest(params.userId, userSession.token);
+
+                console.log("Match Request Response: ", response);
+
+                router.push(`/messages/${params.userId}`);
+            } catch (error) {
+                console.error(error);
+                router.push("/");
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        if (timeLeft <= 0) {
+            router.push("/home");
+        }
+    }, [timeLeft]);
 
     return (
         <div className="min-h-screen w-full overflow-x-hidden bg-[#0b0b0b] text-white">

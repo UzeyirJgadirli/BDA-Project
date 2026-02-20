@@ -23,7 +23,7 @@ export default function DeskPage() {
 
     localStorage.setItem("desk_no", digits);
 
-    router.push("/messages");
+    router.push("/match");
   }
 
   return (

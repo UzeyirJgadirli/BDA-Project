@@ -1,13 +1,15 @@
 "use client";
 
+import { getIncomingCount, getOnlineUsers } from "@/services";
 import { Bell, ChevronLeft } from "lucide-react";
 import Image from "next/image";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 export default function Match() {
     const router = useRouter();
-    const params = useParams<{ venueId?: string }>();
+
+    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
 
     interface User {
         id: number;
@@ -18,20 +20,22 @@ export default function Match() {
     const [users, setUsers] = useState<User[]>([]);
 
     useEffect(() => {
-        try {
-            if (!params.venueId) {
-                throw new Error("Venue ID is required");
-            }
+        async () => {
+            try {
+                if (!userSession?.user?.venueId) {
+                    throw new Error("Venue ID is required");
+                }
 
-            // fetch online users
-            setUsers([
-                { id: 1, nickname: "MELISS", table: 7 },
-                { id: 2, nickname: "AMON", table: 7 },
-            ]);
-        } catch (error) {
-            console.error(error);
-        }
-    }, [params.venueId]);
+                const response = await getOnlineUsers(userSession.user.venueId, userSession.token);
+
+                console.log("Online Users: ", response);
+
+                setUsers(response);
+            } catch (error) {
+                console.error(error);
+            }
+        };
+    }, [userSession?.user?.venueId]);
 
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
@@ -53,6 +57,8 @@ export default function Match() {
             setMatchRequestLoading(true);
 
             // fetch
+
+            router.push(`/matching/${selectedUser.id}`);
         } catch (error) {
             console.error(error);
             setMatchRequestLoading(false);
@@ -62,12 +68,17 @@ export default function Match() {
     // notification count
     const [notificationCount, setNotificationCount] = useState(0);
     useEffect(() => {
-        try {
-            // fetch
-            setNotificationCount(2);
-        } catch (error) {
-            console.error(error);
-        }
+        async () => {
+            try {
+                const response = await getIncomingCount(userSession.token);
+
+                console.log("Incoming Count: ", response);
+
+                setNotificationCount(response.count);
+            } catch (error) {
+                console.error(error);
+            }
+        };
     }, []);
 
     return (
@@ -79,7 +90,7 @@ export default function Match() {
             </div>
             <div className="max-w-6xl mx-auto flex flex-col gap-16">
                 <nav className="flex justify-between items-center">
-                    <ChevronLeft className="cursor-pointer" />
+                    <ChevronLeft onClick={() => router.push("/desk")} className="cursor-pointer" />
                     <div className="flex justify-between items-center gap-8">
                         <div className="relative">
                             <button
@@ -104,7 +115,7 @@ export default function Match() {
                                     height={40}
                                 />
                             </div>
-                            <p className="font-semibold">Username</p>
+                            <p className="font-semibold">{userSession?.user?.nickname}</p>
                         </div>
                     </div>
                 </nav>

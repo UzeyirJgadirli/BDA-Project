@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Gender, login, saveSession } from "@/services/auth";
+import { startSession } from "@/services";
 
 type Errors = Partial<{
     nickname: string;
@@ -67,19 +68,46 @@ export default function LoginPage() {
         setSubmitting(true);
         setErrors({}); // clear top error
         try {
-            const res = await login({
+            // const res = await login({
+            //     nickname: normalized.nickname,
+            //     gender: gender!, // safe: validated
+            //     bio: normalized.bio,
+            //     instagram: normalized.instagram ? normalized.instagram : undefined,
+            //     venueId: normalized.venueId,
+            //     acceptedRules,
+            // });
+
+            // saveSession(res.token, res.user);
+
+            const response = await startSession({
                 nickname: normalized.nickname,
-                gender: gender!, // safe: validated
+                gender: gender!,
                 bio: normalized.bio,
                 instagram: normalized.instagram ? normalized.instagram : undefined,
                 venueId: normalized.venueId,
-                acceptedRules,
+                termsAccepted: acceptedRules,
             });
 
-            saveSession(res.token, res.user);
+            console.log("Session response:", response);
+
+            localStorage.setItem(
+                "userSession",
+                JSON.stringify({
+                    token: response.token,
+                    user: {
+                        id: response.user.id,
+                        nickname: normalized.nickname,
+                        gender: gender!,
+                        bio: normalized.bio,
+                        instagram: normalized.instagram ? normalized.instagram : undefined,
+                        venueId: normalized.venueId,
+                        acceptedRules,
+                    },
+                }),
+            );
 
             // redirect to next page (adjust later with your team)
-            router.push(`/match/${normalized.venueId}`); // or "/home" / "/match"
+            router.push(`/desk`); // or "/home" / "/match"
         } catch (e: any) {
             setErrors((prev) => ({
                 ...prev,
