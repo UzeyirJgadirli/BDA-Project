@@ -65,7 +65,7 @@ export default function Home() {
                         <p className="text-3xl">
                             Bir <span className="text-[#FF0A0E]">addım</span>
                         </p>
-                        <Link href="/auth/login">
+                        <Link href="/start/0">
                             <img
                                 className="bg-white rounded-3xl sm:rounded-4xl w-56"
                                 src="https://upload.wikimedia.org/wikipedia/commons/d/d0/QR_code_for_mobile_English_Wikipedia.svg"
