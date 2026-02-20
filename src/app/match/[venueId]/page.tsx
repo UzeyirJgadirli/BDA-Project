@@ -2,12 +2,20 @@
 
 import { Bell, ChevronLeft } from "lucide-react";
 import Image from "next/image";
-import { useParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 export default function Match() {
+    const router = useRouter();
     const params = useParams<{ venueId?: string }>();
-    const [users, setUsers] = useState([]);
+
+    interface User {
+        id: number;
+        nickname: string;
+        table: number;
+    }
+
+    const [users, setUsers] = useState<User[]>([]);
 
     useEffect(() => {
         try {
@@ -25,9 +33,9 @@ export default function Match() {
         }
     }, [params.venueId]);
 
-    const [selectedUser, setSelectedUser] = useState(null);
+    const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
-    function handleUserSelect(user: (typeof users)[0]) {
+    function handleUserSelect(user: User) {
         if (selectedUser?.id !== user.id) {
             setSelectedUser(user);
         }
@@ -51,36 +59,16 @@ export default function Match() {
         }
     }
 
-    // notifications menu
-    const [notificationOpen, setNotificationOpen] = useState(false);
-    const notificationButtonRef = useRef<HTMLButtonElement | null>(null);
-    const notificationMenuRef = useRef<HTMLDivElement | null>(null);
-
-    function toggleNotifications(value?: boolean) {
-        setNotificationOpen((prev) => (value !== undefined ? value : !prev));
-    }
-
+    // notification count
+    const [notificationCount, setNotificationCount] = useState(0);
     useEffect(() => {
-        if (!notificationOpen) return;
-
-        function handleOutsideClick(event: MouseEvent | TouchEvent) {
-            const target = event.target as Node | null;
-            if (!target) return;
-
-            if (notificationMenuRef.current?.contains(target)) return;
-            if (notificationButtonRef.current?.contains(target)) return;
-
-            setNotificationOpen(false);
+        try {
+            // fetch
+            setNotificationCount(2);
+        } catch (error) {
+            console.error(error);
         }
-
-        document.addEventListener("mousedown", handleOutsideClick);
-        document.addEventListener("touchstart", handleOutsideClick);
-
-        return () => {
-            document.removeEventListener("mousedown", handleOutsideClick);
-            document.removeEventListener("touchstart", handleOutsideClick);
-        };
-    }, [notificationOpen]);
+    }, []);
 
     return (
         <div className="relative min-h-screen py-8 px-4">
@@ -95,20 +83,15 @@ export default function Match() {
                     <div className="flex justify-between items-center gap-8">
                         <div className="relative">
                             <button
-                                ref={notificationButtonRef}
-                                onClick={() => toggleNotifications()}
+                                onClick={() => router.push("/notifications")}
                                 className="flex items-center gap-2"
                                 type="button"
                             >
                                 <Bell />
                                 <div className="bg-amber-400 rounded-full size-5 flex justify-center items-center">
-                                    <span className="font-semibold text-sm">2</span>
+                                    <span className="font-semibold text-sm">{notificationCount}</span>
                                 </div>
                             </button>
-                            <div
-                                ref={notificationMenuRef}
-                                className={`${notificationOpen ? "block" : "hidden"} top-10 right-0 absolute w-80 min-h-32 bg-white rounded-md`}
-                            />
                         </div>
                         <div className="flex flex-col items-center gap-2">
                             <div className="bg-white rounded-full p-1">
