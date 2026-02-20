@@ -1,7 +1,23 @@
+"use client";
+
 import { Bell, ChevronLeft } from "lucide-react";
 import Image from "next/image";
+import { useState } from "react";
 
 export default function Online() {
+    const users = [
+        { id: 1, nickname: "MELISS", table: 7 },
+        { id: 2, nickname: "AMON", table: 7 },
+    ];
+
+    const [selectedUser, setSelectedUser] = useState(users[0]);
+
+    function handleUserSelect(user: (typeof users)[0]) {
+        if (selectedUser?.id !== user.id) {
+            setSelectedUser(user);
+        }
+    }
+
     return (
         <div className="relative min-h-screen py-8 px-4">
             <div className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
@@ -36,22 +52,23 @@ export default function Online() {
                 </nav>
                 <div className="flex flex-col items-center gap-10 max-w-90 sm:max-w-110 mx-auto">
                     <p className="text-emerald-400 font-semibold text-3xl">Onlayn</p>
-                    <div className="cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center">
-                        <div className="flex gap-2">
-                            <span className="text-stone-400 font-semibold">masa No:7</span>
-                            <span>(nickname)</span>
-                            <span className="font-semibold">MELISS</span>
+
+                    {users.map((user) => (
+                        <div
+                            onClick={() => handleUserSelect(user)}
+                            className={`
+                                ${selectedUser?.id === user.id ? "outline-emerald-500 outline-4" : ""}
+                                cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center
+                            `}
+                        >
+                            <div className="flex gap-2">
+                                <span className="text-stone-400 font-semibold">masa No:7</span>
+                                <span>{user.nickname}</span>
+                            </div>
+                            <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
                         </div>
-                        <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
-                    </div>
-                    <div className="outline-emerald-500 outline-4 cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center">
-                        <div className="flex gap-2">
-                            <span className="text-stone-400 font-semibold">masa No:7</span>
-                            <span>(nickname)</span>
-                            <span className="font-semibold">Amon</span>
-                        </div>
-                        <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
-                    </div>
+                    ))}
+
                     <p className="w-full">
                         ☕ Kofe ikonuna toxun — qarşı tərəfə əlaqə istəyi göndərilir Seçdiyin şəxs razılıq
                         verərsə 💬 çat açılacaq. Razılıq olmazsa ⏱️ 30 saniyədən sonra sessiya bitəcək. Xahiş
