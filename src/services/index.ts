@@ -18,7 +18,7 @@ export async function getOnlineUsers(venueId: string, token: string) {
 // sessions
 export async function startSession(data: {
     nickname: string;
-    gender: "male" | "female";
+    gender: string;
     bio: string;
     instagram?: string;
     venueId: string;

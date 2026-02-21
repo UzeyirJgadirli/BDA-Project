@@ -81,7 +81,7 @@ export default function LoginPage() {
 
             const response = await startSession({
                 nickname: normalized.nickname,
-                gender: gender!,
+                gender: gender!.toUpperCase(),
                 bio: normalized.bio,
                 instagram: normalized.instagram ? normalized.instagram : undefined,
                 venueId: normalized.venueId,
@@ -95,9 +95,8 @@ export default function LoginPage() {
                 JSON.stringify({
                     token: response.token,
                     user: {
-                        id: response.user.id,
                         nickname: normalized.nickname,
-                        gender: gender!,
+                        gender: gender!.toUpperCase(),
                         bio: normalized.bio,
                         instagram: normalized.instagram ? normalized.instagram : undefined,
                         venueId: normalized.venueId,

@@ -9,38 +9,76 @@ import { useEffect, useState } from "react";
 export default function Match() {
     const router = useRouter();
 
-    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
+    interface UserSession {
+        token?: string;
+        user?: {
+            venueId?: string;
+            nickname?: string;
+        };
+    }
 
     interface User {
-        id: number;
+        userId: number;
         nickname: string;
         table: number;
     }
 
-    const [users, setUsers] = useState<User[]>([]);
+    const [userSession, setUserSession] = useState<UserSession | null>(null);
 
     useEffect(() => {
-        async () => {
-            try {
-                if (!userSession?.user?.venueId) {
-                    throw new Error("Venue ID is required");
-                }
+        if (typeof window === "undefined") {
+            return;
+        }
 
-                const response = await getOnlineUsers(userSession.user.venueId, userSession.token);
+        const storedSession = localStorage.getItem("userSession");
 
-                console.log("Online Users: ", response);
+        if (!storedSession) {
+            return;
+        }
 
-                setUsers(response);
-            } catch (error) {
-                console.error(error);
+        try {
+            setUserSession(JSON.parse(storedSession));
+        } catch {
+            setUserSession(null);
+        }
+    }, []);
+
+    const [users, setUsers] = useState<User[]>([]);
+
+    const [reloadLoading, setReloadLoading] = useState(false);
+    const [reloadCooldown, setReloadCooldown] = useState(false);
+
+    const fetchUsers = async (triggerCooldown = false) => {
+        try {
+            if (!userSession?.user?.venueId || !userSession?.token) {
+                return;
             }
-        };
-    }, [userSession?.user?.venueId]);
+
+            setReloadLoading(true);
+            if (triggerCooldown) {
+                setReloadCooldown(true);
+                setTimeout(() => setReloadCooldown(false), 2000);
+            }
+            const response = await getOnlineUsers(userSession.user.venueId, userSession.token);
+
+            console.log("Online Users: ", response);
+
+            setUsers(response);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setReloadLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchUsers();
+    }, [userSession?.token, userSession?.user?.venueId]);
 
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
     function handleUserSelect(user: User) {
-        if (selectedUser?.id !== user.id) {
+        if (selectedUser?.userId !== user.userId) {
             setSelectedUser(user);
         }
     }
@@ -56,9 +94,7 @@ export default function Match() {
 
             setMatchRequestLoading(true);
 
-            // fetch
-
-            router.push(`/matching/${selectedUser.id}`);
+            router.push(`/matching/${selectedUser.userId}`);
         } catch (error) {
             console.error(error);
             setMatchRequestLoading(false);
@@ -68,8 +104,12 @@ export default function Match() {
     // notification count
     const [notificationCount, setNotificationCount] = useState(0);
     useEffect(() => {
-        async () => {
+        const fetchNotificationCount = async () => {
             try {
+                if (!userSession?.token) {
+                    return;
+                }
+
                 const response = await getIncomingCount(userSession.token);
 
                 console.log("Incoming Count: ", response);
@@ -79,7 +119,9 @@ export default function Match() {
                 console.error(error);
             }
         };
-    }, []);
+
+        fetchNotificationCount();
+    }, [userSession?.token]);
 
     return (
         <div className="relative min-h-screen py-8 px-4">
@@ -120,24 +162,35 @@ export default function Match() {
                     </div>
                 </nav>
                 <div className="flex flex-col items-center gap-10 max-w-90 sm:max-w-110 mx-auto">
-                    <p className="text-emerald-400 font-semibold text-3xl">Onlayn</p>
+                    <div className="flex items-center gap-4">
+                        <p className="text-emerald-400 font-semibold text-3xl">Onlayn</p>
+                        <button
+                            onClick={() => fetchUsers(true)}
+                            disabled={reloadLoading || reloadCooldown}
+                            className="rounded-full border border-emerald-400 px-4 py-1 text-emerald-400 transition-all hover:bg-emerald-400 hover:text-white disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-emerald-400"
+                            type="button"
+                        >
+                            {reloadLoading ? "Loading..." : reloadCooldown ? "Wait..." : "Reload"}
+                        </button>
+                    </div>
 
-                    {users.map((user) => (
-                        <div
-                            key={user.id}
-                            onClick={() => handleUserSelect(user)}
-                            className={`
-                                ${selectedUser?.id === user.id ? "outline-emerald-500 outline-4" : ""}
+                    {users
+                        .map((user) => (
+                            <div
+                                key={user.userId}
+                                onClick={() => handleUserSelect(user)}
+                                className={`
+                                ${selectedUser?.userId === user.userId ? "outline-emerald-500 outline-4" : ""}
                                 cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center
                             `}
-                        >
-                            <div className="flex gap-2">
-                                <span className="text-stone-400 font-semibold">masa No:7</span>
-                                <span>{user.nickname}</span>
+                            >
+                                <div className="flex gap-2">
+                                    <span className="text-stone-400 font-semibold">masa No:7</span>
+                                    <span>{user.nickname}</span>
+                                </div>
+                                <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
                             </div>
-                            <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
-                        </div>
-                    ))}
+                        ))}
 
                     <p className="w-full">
                         ☕ Kofe ikonuna toxun — qarşı tərəfə əlaqə istəyi göndərilir Seçdiyin şəxs razılıq

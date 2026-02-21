@@ -24,7 +24,7 @@ export default function Connecting() {
     const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
 
     useEffect(() => {
-        async () => {
+        (async () => {
             try {
                 if (!params.userId) {
                     throw new Error("User ID is required");
@@ -33,13 +33,11 @@ export default function Connecting() {
                 const response = await sendMatchRequest(params.userId, userSession.token);
 
                 console.log("Match Request Response: ", response);
-
-                router.push(`/messages/${params.userId}`);
             } catch (error) {
                 console.error(error);
-                router.push("/");
             }
-        };
+            router.push(`/home`);
+        })();
     }, []);
 
     useEffect(() => {
