@@ -20,7 +20,9 @@ export default function Match() {
     interface User {
         userId: number;
         nickname: string;
-        table: number;
+        // table: number;
+        online: boolean;
+        instagram: string;
     }
 
     const [userSession, setUserSession] = useState<UserSession | null>(null);
@@ -146,7 +148,7 @@ export default function Match() {
                                 </div>
                             </button>
                         </div>
-                        <div className="flex flex-col items-center gap-2">
+                        <div className="flex flex-col items-center gap-2 cursor-pointer" onClick={() => router.push("/auth/account")}>
                             <div className="bg-white rounded-full p-1">
                                 <Image
                                     src={
@@ -174,23 +176,22 @@ export default function Match() {
                         </button>
                     </div>
 
-                    {users
-                        .map((user) => (
-                            <div
-                                key={user.userId}
-                                onClick={() => handleUserSelect(user)}
-                                className={`
+                    {users.map((user) => (
+                        <div
+                            key={user.userId}
+                            onClick={() => handleUserSelect(user)}
+                            className={`
                                 ${selectedUser?.userId === user.userId ? "outline-emerald-500 outline-4" : ""}
                                 cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center
                             `}
-                            >
-                                <div className="flex gap-2">
-                                    <span className="text-stone-400 font-semibold">masa No:7</span>
-                                    <span>{user.nickname}</span>
-                                </div>
-                                <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
+                        >
+                            <div className="flex gap-2">
+                                {/* <span className="text-stone-400 font-semibold">masa No:7</span> */}
+                                <span>{user.nickname}</span>
                             </div>
-                        ))}
+                            <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
+                        </div>
+                    ))}
 
                     <p className="w-full">
                         ☕ Kofe ikonuna toxun — qarşı tərəfə əlaqə istəyi göndərilir Seçdiyin şəxs razılıq

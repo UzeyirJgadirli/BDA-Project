@@ -1,7 +1,14 @@
+"use client";
+
 import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 export default function Account() {
+    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
+
+    const router = useRouter();
+
     return (
         <div className="relative min-h-screen py-8 px-4">
             <div className="pointer-events-none fixed inset-0 overflow-hidden -z-10">
@@ -11,7 +18,7 @@ export default function Account() {
             </div>
             <div className="max-w-6xl mx-auto flex flex-col gap-16">
                 <nav className="flex justify-between items-center">
-                    <ChevronLeft className="cursor-pointer" />
+                    <ChevronLeft className="cursor-pointer" onClick={() => router.back()} />
                 </nav>
                 <div className="flex flex-col items-center gap-10 max-w-90 sm:max-w-110 mx-auto">
                     <p className="text-stone-400 font-semibold text-3xl">Profil</p>
@@ -22,19 +29,29 @@ export default function Account() {
                                     "https://upload.wikimedia.org/wikipedia/commons/d/d0/QR_code_for_mobile_English_Wikipedia.svg"
                                 }
                                 alt="profile avatar"
-                                width={40}
-                                height={40}
+                                width={80}
+                                height={80}
                             />
                         </div>
-                        <p className="font-semibold">Username</p>
+                        <p className="font-semibold">{userSession?.user.username}</p>
                     </div>
-                    <p className="font-semibold text-xl">
-                        Instagram: <span>@username</span>
-                    </p>
+                    <a
+                        href={`https://instagram.com/${userSession?.user.instagram}`}
+                        target="_blank"
+                        className="font-semibold text-xl flex items-center gap-2"
+                    >
+                        <img
+                            className="size-8"
+                            src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Instagram_logo_2022.svg/960px-Instagram_logo_2022.svg.png"
+                            alt="instagram"
+                        />
+                        Instagram: <span>@{userSession?.user.instagram}</span>
+                    </a>
                     <input
                         type="text"
                         className="bg-transparent outline-2 outline-white focus:outline-4 rounded-2xl px-5 py-3"
-                        value={"name"}
+                        value={userSession?.user.nickname}
+                        disabled
                     />
                 </div>
             </div>
