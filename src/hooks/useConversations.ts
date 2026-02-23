@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Conversation } from "@/types/messages";
-import { getConversations } from "@/services/messages";
+import { getConversations } from "@/services";
 
 export function useConversations(token?: string) {
   const [items, setItems] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
+    if (!token) return; // wait until token exists
     setLoading(true);
     setError(null);
     try {
@@ -20,12 +21,11 @@ export function useConversations(token?: string) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [token]);
 
   useEffect(() => {
     refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refresh]);
 
   return { items, loading, error, refresh };
 }

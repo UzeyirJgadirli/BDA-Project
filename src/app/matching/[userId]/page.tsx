@@ -36,13 +36,13 @@ export default function Connecting() {
             } catch (error) {
                 console.error(error);
             }
-            router.push(`/home`);
+            router.push(`/messages`);
         })();
     }, []);
 
     useEffect(() => {
         if (timeLeft <= 0) {
-            router.push("/home");
+            router.push("/messages");
         }
     }, [timeLeft]);
 

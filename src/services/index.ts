@@ -1,5 +1,9 @@
 import { api } from "@/api";
 
+const authHeader = (token: string) => ({
+  headers: { Authorization: `Bearer ${token}` },
+});
+
 // online users
 export async function getOnlineUsers(venueId: string, token: string) {
     const response = await api.get(`/venue/${venueId}/online-users`, {
@@ -96,4 +100,49 @@ export async function acceptRequest(requestId: string, token: string) {
     }
 
     return response.data;
+}
+
+// conversations / messages
+export async function sendMessage(conversationId: string, content: string, token: string) {
+  const response = await api.post(
+    `/conversations/${conversationId}/messages`,
+    { content },
+    authHeader(token)
+  );
+
+  if (!response.data) {
+    throw new Error("Mesaj göndərilə bilmədi.");
+  }
+
+  return response.data;
+}
+
+export async function getConversationMessages(conversationId: string, token: string) {
+  const response = await api.get(
+    `/conversations/${conversationId}/messages`,
+    authHeader(token)
+  );
+
+  if (!response.data) {
+    throw new Error("Mesajlar yüklənmədi.");
+  }
+
+  return response.data;
+}
+
+export async function getConversations(token: string) {
+  const response = await api.get(
+    "/conversations",
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  if (!response.data) {
+    throw new Error("Söhbətlər yüklənmədi.");
+  }
+
+  return response.data;
 }
