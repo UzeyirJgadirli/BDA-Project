@@ -148,7 +148,10 @@ export default function Match() {
                                 </div>
                             </button>
                         </div>
-                        <div className="flex flex-col items-center gap-2 cursor-pointer" onClick={() => router.push("/auth/account")}>
+                        <div
+                            className="flex flex-col items-center gap-2 cursor-pointer"
+                            onClick={() => router.push("/auth/account")}
+                        >
                             <div className="bg-white rounded-full p-1">
                                 <Image
                                     src={
@@ -163,7 +166,7 @@ export default function Match() {
                         </div>
                     </div>
                 </nav>
-                <div className="flex flex-col items-center gap-10 max-w-90 sm:max-w-110 mx-auto">
+                <div className="flex flex-col items-center gap-8 max-w-90 sm:max-w-110 mx-auto">
                     <div className="flex items-center gap-4">
                         <p className="text-emerald-400 font-semibold text-3xl">Onlayn</p>
                         <button
@@ -176,22 +179,38 @@ export default function Match() {
                         </button>
                     </div>
 
-                    {users.map((user) => (
-                        <div
-                            key={user.userId}
-                            onClick={() => handleUserSelect(user)}
-                            className={`
+                    <div className="max-h-110 overflow-y-scroll flex flex-col gap-8 p-4">
+                        {users.map((user) => (
+                            <div
+                                key={user.userId}
+                                onClick={() => handleUserSelect(user)}
+                                className={`
                                 ${selectedUser?.userId === user.userId ? "outline-emerald-500 outline-4" : ""}
                                 cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center
                             `}
-                        >
-                            <div className="flex gap-2">
-                                {/* <span className="text-stone-400 font-semibold">masa No:7</span> */}
-                                <span>{user.nickname}</span>
+                            >
+                                <div className="flex gap-2">
+                                    {/* <span className="text-stone-400 font-semibold">masa No:7</span> */}
+                                    <span>{user.nickname}</span>
+                                </div>
+                                <a
+                                    href={`https://instagram.com/${user.instagram}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center gap-2 px-2"
+                                >
+                                    <p>@{user.instagram}</p>
+                                    <img
+                                        className="h-8"
+                                        src={
+                                            "https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Instagram_logo_2022.svg/960px-Instagram_logo_2022.svg.png"
+                                        }
+                                        alt="logo"
+                                    />
+                                </a>
                             </div>
-                            <img className="absolute right-3 h-10" src={"/coffee-logo.svg"} alt="logo" />
-                        </div>
-                    ))}
+                        ))}
+                    </div>
 
                     <p className="w-full">
                         ☕ Kofe ikonuna toxun — qarşı tərəfə əlaqə istəyi göndərilir Seçdiyin şəxs razılıq
