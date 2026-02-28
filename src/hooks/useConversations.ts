@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Conversation } from "@/types/messages";
-import { getConversations } from "@/services";
+// ✅ Fixed: import from messages service (which handles mock + correct types)
+import { getConversations } from "@/services/messages";
 import { getToken } from "@/lib/token";
 
 export function useConversations() {
@@ -17,10 +18,8 @@ export function useConversations() {
     setError(null);
 
     try {
-      // ✅ Use existing token only — never auto-create a fake session
       const token = getToken();
       if (!token) {
-        // Redirect to login so the user gets a real session
         router.push("/start/0");
         return;
       }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "@/types/messages";
 import { getMessages, sendMessage } from "@/services/messages";
-import { getToken } from "@/lib/token";
+import { getToken, getMyUserId } from "@/lib/token";
 
 export function useChat(conversationId: string) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -12,7 +12,9 @@ export function useChat(conversationId: string) {
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const meId = useMemo(() => "me", []);
+  // ✅ Fixed: read the real user ID from localStorage instead of hardcoding "me"
+  // Falls back to "me" only when in mock mode (senderId is set to "me" in mock data)
+  const meId = useMemo(() => getMyUserId() ?? "me", []);
 
   async function load() {
     setLoading(true);
@@ -22,8 +24,9 @@ export function useChat(conversationId: string) {
       const token = getToken();
       if (!token) throw new Error("Token tapılmadı. Yenidən giriş edin.");
 
-      const data = await getMessages(conversationId, token);
-      setMessages(data.items ?? data);
+      // ✅ Fixed: getMessages always returns Paginated<Message>, no more fragile fallback
+      const { items } = await getMessages(conversationId, token);
+      setMessages(items);
     } catch (e: any) {
       setError(e?.message || "Failed to load messages");
     } finally {

@@ -1,22 +1,47 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { useChat } from "@/hooks/useChat";
+import { getConversations } from "@/services/messages";
+import { getToken } from "@/lib/token";
 import ChatHeader from "../ChatHeader";
 import ChatReminder from "../ChatReminder";
 import ChatThread from "../ChatThread";
 import ChatInput from "../ChatInput";
+import type { Conversation } from "@/types/messages";
 
 export default function ChatPage() {
   const params = useParams();
   const id = String(params.id);
 
   const { messages, loading, sending, error, onSend, bottomRef, meId } =
-  useChat(id);
+    useChat(id);
+
+  // ✅ Fixed: resolve the real conversation title instead of showing "chat {id}"
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+
+  useEffect(() => {
+    async function fetchTitle() {
+      try {
+        const token = getToken();
+        if (!token) return;
+        const all = await getConversations(token);
+        const match = all.find((c) => c.id === id);
+        if (match) setConversation(match);
+      } catch {
+        // non-critical — header will fall back gracefully
+      }
+    }
+    fetchTitle();
+  }, [id]);
+
+  const headerTitle = conversation?.title ?? `Chat ${id}`;
+  const headerPresence = conversation?.presence ?? "offline";
 
   return (
     <div className="fixed inset-0 bg-[#0b0b0d] text-white flex flex-col">
-      <ChatHeader title={`chat ${id}`} presence="online" />
+      <ChatHeader title={headerTitle} presence={headerPresence} />
 
       <div className="flex-1 overflow-hidden flex flex-col">
         {loading ? (
@@ -26,11 +51,7 @@ export default function ChatPage() {
         ) : error ? (
           <div className="flex-1 p-6 text-red-300">{error}</div>
         ) : (
-          <ChatThread
-            messages={messages}
-            meId={meId}
-            bottomRef={bottomRef}
-          />
+          <ChatThread messages={messages} meId={meId} bottomRef={bottomRef} />
         )}
       </div>
 

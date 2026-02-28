@@ -1,3 +1,5 @@
+import { apiFetch } from "@/lib/api";
+
 export type OnlineUser = {
   id: string;
   nickname: string;
@@ -14,9 +16,10 @@ export type ChatRequest = {
   status: ChatRequestStatus;
 };
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_BASE_URL || "").replace(/\/$/, "");
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
 
-// ----- MOCK DATA -----
+// ─── Mock data ────────────────────────────────────────────────────────────────
+
 const mockOnline: OnlineUser[] = [
   { id: "u1", nickname: "essmi", deskNo: "Masa 7", lastActiveAt: "indi" },
   { id: "u2", nickname: "aliko", deskNo: "Masa 3", lastActiveAt: "1 dəq əvvəl" },
@@ -32,30 +35,20 @@ let mockRequests: ChatRequest[] = [
   },
 ];
 
-// ----- Helpers -----
-function isBackendReady() {
-  return !!API_BASE;
+// ─── Online people ────────────────────────────────────────────────────────────
+
+export async function getOnlinePeople(token?: string): Promise<OnlineUser[]> {
+  if (USE_MOCK) return mockOnline;
+  return apiFetch<OnlineUser[]>("/online", { token });
 }
 
-function authHeader(token?: string): HeadersInit {
-  return token ? { Authorization: `Bearer ${token}` } : {};
-}
+// ─── Send chat request ────────────────────────────────────────────────────────
 
-// ----- Online people -----
-export async function getOnlinePeople(): Promise<OnlineUser[]> {
-  if (!isBackendReady()) return mockOnline;
-
-  const res = await fetch(`${API_BASE}/online`, { cache: "no-store" });
-  if (!res.ok) throw new Error("Online siyahısı yüklənmədi.");
-  return res.json();
-}
-
-// ----- Send chat request -----
 export async function sendChatRequest(
   toUserId: string,
   token?: string
 ): Promise<{ ok: true }> {
-  if (!isBackendReady()) {
+  if (USE_MOCK) {
     mockRequests = [
       {
         id: `r${Date.now()}`,
@@ -68,62 +61,51 @@ export async function sendChatRequest(
     return { ok: true };
   }
 
-  const res = await fetch(`${API_BASE}/requests`, {
+  await apiFetch("/requests", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeader(token) },
     body: JSON.stringify({ toUserId }),
+    token,
   });
-  if (!res.ok) throw new Error("Sorğu göndərilə bilmədi.");
   return { ok: true };
 }
 
-// ----- Notifications list -----
-export async function getChatRequests(token?: string): Promise<ChatRequest[]> {
-  if (!isBackendReady()) return mockRequests;
+// ─── Notifications list ───────────────────────────────────────────────────────
 
-  const res = await fetch(`${API_BASE}/requests/inbox`, {
-    cache: "no-store",
-    headers: authHeader(token),
-  });
-  if (!res.ok) throw new Error("Bildirişlər yüklənmədi.");
-  return res.json();
+export async function getChatRequests(token?: string): Promise<ChatRequest[]> {
+  if (USE_MOCK) return mockRequests;
+  return apiFetch<ChatRequest[]>("/requests/inbox", { token });
 }
 
-// ----- Accept / Decline -----
+// ─── Accept ───────────────────────────────────────────────────────────────────
+
 export async function acceptRequest(
   requestId: string,
   token?: string
 ): Promise<{ ok: true }> {
-  if (!isBackendReady()) {
+  if (USE_MOCK) {
     mockRequests = mockRequests.map((r) =>
-      r.id === requestId ? { ...r, status: "accepted" } : r
+      r.id === requestId ? { ...r, status: "accepted" as const } : r
     );
     return { ok: true };
   }
 
-  const res = await fetch(`${API_BASE}/requests/${requestId}/accept`, {
-    method: "POST",
-    headers: authHeader(token),
-  });
-  if (!res.ok) throw new Error("Qəbul etmək alınmadı.");
+  await apiFetch(`/requests/${requestId}/accept`, { method: "POST", token });
   return { ok: true };
 }
+
+// ─── Decline ──────────────────────────────────────────────────────────────────
 
 export async function declineRequest(
   requestId: string,
   token?: string
 ): Promise<{ ok: true }> {
-  if (!isBackendReady()) {
+  if (USE_MOCK) {
     mockRequests = mockRequests.map((r) =>
-      r.id === requestId ? { ...r, status: "declined" } : r
+      r.id === requestId ? { ...r, status: "declined" as const } : r
     );
     return { ok: true };
   }
 
-  const res = await fetch(`${API_BASE}/requests/${requestId}/decline`, {
-    method: "POST",
-    headers: authHeader(token),
-  });
-  if (!res.ok) throw new Error("Rədd etmək alınmadı.");
+  await apiFetch(`/requests/${requestId}/decline`, { method: "POST", token });
   return { ok: true };
 }

@@ -1,148 +1,90 @@
-import { api } from "@/api";
+/**
+ * services/index.ts
+ * All calls now use the unified `apiFetch` client (no more axios dependency).
+ */
+import { apiFetch } from "@/lib/api";
 
-const authHeader = (token: string) => ({
-  headers: { Authorization: `Bearer ${token}` },
-});
+const auth = (token: string) => ({ token });
 
-// online users
+// ─── Online users ─────────────────────────────────────────────────────────────
+
 export async function getOnlineUsers(venueId: string, token: string) {
-    const response = await api.get(`/venue/${venueId}/online-users`, {
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
-    });
-
-    if (!response.data) {
-        throw new Error("Online siyahısı yüklənmədi.");
-    }
-
-    return response.data;
+  const data = await apiFetch<unknown>(`/venue/${venueId}/online-users`, auth(token));
+  if (!data) throw new Error("Online siyahısı yüklənmədi.");
+  return data;
 }
 
-// sessions
+// ─── Sessions ─────────────────────────────────────────────────────────────────
+
 export async function startSession(data: {
-    nickname: string;
-    gender: string;
-    bio: string;
-    instagram?: string;
-    venueId: string;
-    termsAccepted: boolean;
+  nickname: string;
+  gender: string;
+  bio: string;
+  instagram?: string;
+  venueId: string;
+  termsAccepted: boolean;
 }) {
-    const response = await api.post("/sessions/start", data);
-
-    if (!response.data) {
-        throw new Error("Sessiya başlatıla bilmədi.");
-    }
-
-    return response.data;
+  const res = await apiFetch<{ token: string; user: Record<string, unknown> }>(
+    "/sessions/start",
+    { method: "POST", body: JSON.stringify(data) }
+  );
+  if (!res) throw new Error("Sessiya başlatıla bilmədi.");
+  return res;
 }
 
-// match requests
+// ─── Match / requests ─────────────────────────────────────────────────────────
+
 export async function sendMatchRequest(toSessionId: string, token: string) {
-    const response = await api.post(
-        "/requests/send",
-        { toSessionId },
-        {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
-        },
-    );
-
-    if (!response.data) {
-        throw new Error("Sorğu göndərilə bilmədi.");
-    }
-
-    return response.data;
+  const res = await apiFetch<unknown>("/requests/send", {
+    method: "POST",
+    body: JSON.stringify({ toSessionId }),
+    ...auth(token),
+  });
+  if (!res) throw new Error("Sorğu göndərilə bilmədi.");
+  return res;
 }
 
 export async function getIncomingCount(token: string) {
-    const response = await api.get("/requests/incoming/count", {
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
-    });
-
-    if (!response.data) {
-        throw new Error("Sorğu göndərilə bilmədi.");
-    }
-
-    return response.data;
+  const res = await apiFetch<{ count: number }>("/requests/incoming/count", auth(token));
+  if (!res) throw new Error("Sorğu sayı alınmadı.");
+  return res;
 }
 
 export async function getIncomingRequests(token: string) {
-    const response = await api.get("/requests/incoming", {
-        headers: {
-            Authorization: `Bearer ${token}`,
-        },
-    });
-
-    if (!response.data) {
-        throw new Error("Sorğu göndərilə bilmədi.");
-    }
-
-    return response.data;
+  const res = await apiFetch<unknown>("/requests/incoming", auth(token));
+  if (!res) throw new Error("Gələn sorğular yüklənmədi.");
+  return res;
 }
 
 export async function acceptRequest(requestId: string, token: string) {
-    const response = await api.post(
-        `/requests/${requestId}/accept`,
-        {},
-        {
-            headers: {
-                Authorization: `Bearer ${token}`,
-            },
-        },
-    );
-
-    if (!response.data) {
-        throw new Error("Sorğu qəbul edilə bilmədi.");
-    }
-
-    return response.data;
+  const res = await apiFetch<unknown>(`/requests/${requestId}/accept`, {
+    method: "POST",
+    ...auth(token),
+  });
+  if (!res) throw new Error("Sorğu qəbul edilə bilmədi.");
+  return res;
 }
 
-// conversations / messages
-export async function sendMessage(conversationId: string, content: string, token: string) {
-  const response = await api.post(
-    `/conversations/${conversationId}/messages`,
-    { content },
-    authHeader(token)
-  );
+// ─── Conversations / messages ─────────────────────────────────────────────────
 
-  if (!response.data) {
-    throw new Error("Mesaj göndərilə bilmədi.");
-  }
-
-  return response.data;
+export async function getConversations(token: string) {
+  const res = await apiFetch<unknown[]>("/conversations", auth(token));
+  if (!res) throw new Error("Söhbətlər yüklənmədi.");
+  return res;
 }
 
 export async function getConversationMessages(conversationId: string, token: string) {
-  const response = await api.get(
-    `/conversations/${conversationId}/messages`,
-    authHeader(token)
-  );
-
-  if (!response.data) {
-    throw new Error("Mesajlar yüklənmədi.");
-  }
-
-  return response.data;
+  const res = await apiFetch<unknown>(`/conversations/${conversationId}/messages`, auth(token));
+  if (!res) throw new Error("Mesajlar yüklənmədi.");
+  return res;
 }
 
-export async function getConversations(token: string) {
-  const response = await api.get(
-    "/conversations",
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }
-  );
-
-  if (!response.data) {
-    throw new Error("Söhbətlər yüklənmədi.");
-  }
-
-  return response.data;
+export async function sendMessage(conversationId: string, text: string, token: string) {
+  const res = await apiFetch<unknown>(`/conversations/${conversationId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({ text }),
+    ...auth(token),
+  });
+  if (!res) throw new Error("Mesaj göndərilə bilmədi.");
+  return res;
 }

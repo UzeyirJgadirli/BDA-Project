@@ -1,7 +1,14 @@
 import { apiFetch } from "@/lib/api";
-import type { Conversation, Message, Paginated, SendMessagePayload } from "@/types/messages";
+import type {
+  Conversation,
+  Message,
+  Paginated,
+  SendMessagePayload,
+} from "@/types/messages";
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
+
+// ─── Mock data ────────────────────────────────────────────────────────────────
 
 const mockConversations: Conversation[] = [
   {
@@ -85,11 +92,10 @@ const mockMessages: Record<string, Message[]> = {
   ],
 };
 
+// ─── Public API ───────────────────────────────────────────────────────────────
+
 export async function getConversations(token?: string): Promise<Conversation[]> {
   if (USE_MOCK) return mockConversations;
-
-  // Expected backend:
-  // GET /conversations
   return apiFetch<Conversation[]>("/conversations", { token });
 }
 
@@ -99,17 +105,21 @@ export async function getMessages(
   cursor?: string
 ): Promise<Paginated<Message>> {
   if (USE_MOCK) {
-    const items = mockMessages[conversationId] || [];
+    const items = mockMessages[conversationId] ?? [];
     return { items, nextCursor: null };
   }
 
-  // Expected backend:
-  // GET /conversations/:id/messages?cursor=...
   const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return apiFetch<Paginated<Message>>(`/conversations/${conversationId}/messages${q}`, { token });
+  return apiFetch<Paginated<Message>>(
+    `/conversations/${conversationId}/messages${q}`,
+    { token }
+  );
 }
 
-export async function sendMessage(payload: SendMessagePayload, token?: string): Promise<Message> {
+export async function sendMessage(
+  payload: SendMessagePayload,
+  token?: string
+): Promise<Message> {
   if (USE_MOCK) {
     const msg: Message = {
       id: `mock-${Math.random().toString(16).slice(2)}`,
@@ -119,15 +129,20 @@ export async function sendMessage(payload: SendMessagePayload, token?: string): 
       text: payload.text,
       createdAt: new Date().toISOString(),
     };
-    mockMessages[payload.conversationId] = [...(mockMessages[payload.conversationId] || []), msg];
+    mockMessages[payload.conversationId] = [
+      ...(mockMessages[payload.conversationId] ?? []),
+      msg,
+    ];
     return msg;
   }
 
-  // Expected backend:
-  // POST /messages  { conversationId, text }
-  return apiFetch<Message>("/messages", {
-    method: "POST",
-    body: JSON.stringify(payload),
-    token,
-  });
+  // ✅ Fixed: use the correct REST endpoint  POST /conversations/:id/messages
+  return apiFetch<Message>(
+    `/conversations/${payload.conversationId}/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify({ text: payload.text }),
+      token,
+    }
+  );
 }
