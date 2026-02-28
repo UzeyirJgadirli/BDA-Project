@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Conversation } from "@/types/messages";
 import { getConversations, startSession } from "@/services";
+import { getToken, setToken } from "@/lib/token";
 
 const VENUE_ID = process.env.NEXT_PUBLIC_VENUE_ID || "CAFE_001";
 
@@ -12,7 +13,7 @@ export function useConversations() {
   const [error, setError] = useState<string | null>(null);
 
   const ensureToken = async (): Promise<string> => {
-    const existing = localStorage.getItem("token");
+    const existing = getToken();
     if (existing) return existing;
 
     const session = await startSession({
@@ -24,11 +25,11 @@ export function useConversations() {
       termsAccepted: true,
     });
 
-    // session must contain token (Postman sets json.token)
     const token = session?.token;
     if (!token) throw new Error("Token alınmadı (startSession response boşdur).");
 
-    localStorage.setItem("token", token);
+    // store token consistently
+    setToken(token);
     return token;
   };
 
