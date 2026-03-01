@@ -8,6 +8,7 @@ export const API_BASE =
   (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 
 type ApiOptions = RequestInit & { token?: string };
+const SEND_BEARER = process.env.NEXT_PUBLIC_SEND_BEARER === "1";
 
 export async function apiFetch<T>(
   path: string,
@@ -16,8 +17,15 @@ export async function apiFetch<T>(
   const url = path.startsWith("http") ? path : `${API_BASE}${path}`;
 
   const h = new Headers(options.headers);
-  if (!h.has("Content-Type")) h.set("Content-Type", "application/json");
-  if (options.token) h.set("Authorization", `Bearer ${options.token}`);
+  const hasBody = options.body !== undefined && options.body !== null;
+  if (hasBody && !h.has("Content-Type")) h.set("Content-Type", "application/json");
+  if (options.token) {
+    h.set("X-Session-Token", options.token);
+    if (SEND_BEARER) {
+      h.set("Authorization", `Bearer ${options.token}`);
+    }
+  }
+
 
   const { token: _token, ...rest } = options;
 

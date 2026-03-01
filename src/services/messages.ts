@@ -8,14 +8,152 @@ import type {
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
 
-// ─── Mock data ────────────────────────────────────────────────────────────────
+function asString(value: unknown): string | null {
+  if (typeof value === "string" && value.trim()) return value;
+  if (typeof value === "number") return String(value);
+  return null;
+}
+
+function asNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+function normalizeConversation(raw: any): Conversation | null {
+  const id =
+    asString(raw?.id) ??
+    asString(raw?.conversationId) ??
+    asString(raw?._id) ??
+    asString(raw?.chatId) ??
+    asString(raw?.matchId);
+
+  if (!id) return null;
+
+  const title =
+    asString(raw?.title) ??
+    asString(raw?.name) ??
+    asString(raw?.nickname) ??
+    asString(raw?.otherUser?.nickname) ??
+    asString(raw?.peer?.nickname) ??
+    "Unknown";
+
+  const presence =
+    raw?.presence === "online" || raw?.online === true ? "online" : "offline";
+
+  const lastMessage =
+    asString(raw?.lastMessage) ??
+    asString(raw?.last_message) ??
+    asString(raw?.preview) ??
+    asString(raw?.latestMessage?.text) ??
+    undefined;
+
+  const lastAt =
+    asString(raw?.lastAt) ??
+    asString(raw?.updatedAt) ??
+    asString(raw?.lastMessageAt) ??
+    asString(raw?.latestMessage?.createdAt) ??
+    undefined;
+
+  const unreadCount =
+    asNumber(raw?.unreadCount) ?? asNumber(raw?.unread_count) ?? 0;
+
+  return {
+    id,
+    title,
+    presence,
+    lastMessage,
+    lastAt,
+    unreadCount,
+    avatarUrl: asString(raw?.avatarUrl) ?? asString(raw?.avatar) ?? null,
+  };
+}
+
+function normalizeMessage(raw: any, fallbackConversationId: string): Message | null {
+  const id =
+    asString(raw?.id) ?? asString(raw?.messageId) ?? asString(raw?._id);
+  const text =
+    asString(raw?.text) ?? asString(raw?.content) ?? asString(raw?.message);
+
+  if (!id || !text) return null;
+
+  return {
+    id,
+    conversationId:
+      asString(raw?.conversationId) ??
+      asString(raw?.conversation_id) ??
+      fallbackConversationId,
+    senderId:
+      asString(raw?.senderId) ??
+      asString(raw?.sender?.id) ??
+      asString(raw?.fromUserId) ??
+      asString(raw?.userId) ??
+      "unknown",
+    senderName:
+      asString(raw?.senderName) ??
+      asString(raw?.sender?.nickname) ??
+      asString(raw?.fromUser?.nickname) ??
+      undefined,
+    text,
+    createdAt:
+      asString(raw?.createdAt) ??
+      asString(raw?.created_at) ??
+      asString(raw?.timestamp) ??
+      new Date().toISOString(),
+  };
+}
+
+function normalizeConversationListResponse(data: unknown): Conversation[] {
+  const root = data as any;
+  const list = Array.isArray(root)
+    ? root
+    : Array.isArray(root?.items)
+      ? root.items
+      : Array.isArray(root?.data)
+        ? root.data
+        : Array.isArray(root?.conversations)
+          ? root.conversations
+          : [];
+
+  return list
+    .map((item: any) => normalizeConversation(item))
+    .filter((item: Conversation | null): item is Conversation => item !== null);
+}
+
+function normalizeMessagesResponse(
+  data: unknown,
+  conversationId: string
+): Paginated<Message> {
+  const root = data as any;
+  const list = Array.isArray(root)
+    ? root
+    : Array.isArray(root?.items)
+      ? root.items
+      : Array.isArray(root?.data)
+        ? root.data
+        : Array.isArray(root?.messages)
+          ? root.messages
+          : [];
+
+  const items = list
+    .map((item: any) => normalizeMessage(item, conversationId))
+    .filter((item: Message | null): item is Message => item !== null);
+
+  return {
+    items,
+    nextCursor: asString(root?.nextCursor) ?? asString(root?.cursor) ?? null,
+  };
+}
 
 const mockConversations: Conversation[] = [
   {
     id: "1",
     title: "huseyn",
     presence: "online",
-    lastMessage: "Vaxtım azdır, işə gedirəm. İnstamı versən, ordan davam edək?",
+    lastMessage: "Vaxtim azdir, ise gedirem. Instami versen, ordan davam edek?",
     lastAt: new Date().toISOString(),
     unreadCount: 0,
   },
@@ -36,7 +174,7 @@ const mockMessages: Record<string, Message[]> = {
       conversationId: "1",
       senderId: "other",
       senderName: "huseyn",
-      text: "Salam! Tanış olaq?",
+      text: "Salam! Tanis olaq?",
       createdAt: new Date(Date.now() - 1000 * 60 * 6).toISOString(),
     },
     {
@@ -52,7 +190,7 @@ const mockMessages: Record<string, Message[]> = {
       conversationId: "1",
       senderId: "me",
       senderName: "Me",
-      text: "Salam! Yazdığın üçün təşəkkür edirəm, tanış ola bilərik",
+      text: "Salam! Yazdigin ucun tesekkur edirem, tanis ola bilerik",
       createdAt: new Date(Date.now() - 1000 * 60 * 2).toISOString(),
     },
     {
@@ -60,7 +198,7 @@ const mockMessages: Record<string, Message[]> = {
       conversationId: "1",
       senderId: "other",
       senderName: "huseyn",
-      text: "Vaxtım azdır, işə gedirəm. İnstamı versən, ordan davam edək?",
+      text: "Vaxtim azdir, ise gedirem. Instami versen, ordan davam edek?",
       createdAt: new Date(Date.now() - 1000 * 60 * 1).toISOString(),
     },
   ],
@@ -70,7 +208,7 @@ const mockMessages: Record<string, Message[]> = {
       conversationId: "2",
       senderId: "other",
       senderName: "aliss",
-      text: "Salam! Tanış olaq?",
+      text: "Salam! Tanis olaq?",
       createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
     },
     {
@@ -86,17 +224,16 @@ const mockMessages: Record<string, Message[]> = {
       conversationId: "2",
       senderId: "me",
       senderName: "Me",
-      text: "Salam! Yazdığın üçün təşəkkür edirəm, tanış ola bilərik",
+      text: "Salam! Yazdigin ucun tesekkur edirem, tanis ola bilerik",
       createdAt: new Date(Date.now() - 1000 * 60 * 8).toISOString(),
     },
   ],
 };
 
-// ─── Public API ───────────────────────────────────────────────────────────────
-
 export async function getConversations(token?: string): Promise<Conversation[]> {
   if (USE_MOCK) return mockConversations;
-  return apiFetch<Conversation[]>("/conversations", { token });
+  const data = await apiFetch<unknown>("/conversations", { token });
+  return normalizeConversationListResponse(data);
 }
 
 export async function getMessages(
@@ -109,11 +246,16 @@ export async function getMessages(
     return { items, nextCursor: null };
   }
 
+  if (!conversationId || conversationId === "undefined" || conversationId === "null") {
+    throw new Error("Invalid conversation id.");
+  }
+
   const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return apiFetch<Paginated<Message>>(
+  const data = await apiFetch<unknown>(
     `/conversations/${conversationId}/messages${q}`,
     { token }
   );
+  return normalizeMessagesResponse(data, conversationId);
 }
 
 export async function sendMessage(
@@ -136,8 +278,15 @@ export async function sendMessage(
     return msg;
   }
 
-  // ✅ Fixed: use the correct REST endpoint  POST /conversations/:id/messages
-  return apiFetch<Message>(
+  if (
+    !payload.conversationId ||
+    payload.conversationId === "undefined" ||
+    payload.conversationId === "null"
+  ) {
+    throw new Error("Invalid conversation id.");
+  }
+
+  const data = await apiFetch<unknown>(
     `/conversations/${payload.conversationId}/messages`,
     {
       method: "POST",
@@ -145,4 +294,11 @@ export async function sendMessage(
       token,
     }
   );
+
+  const normalized = normalizeMessage(data as any, payload.conversationId);
+  if (!normalized) {
+    throw new Error("Invalid message response from server.");
+  }
+
+  return normalized;
 }
