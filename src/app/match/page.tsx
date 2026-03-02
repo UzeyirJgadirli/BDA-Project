@@ -126,6 +126,9 @@ export default function Match() {
         };
 
         fetchNotificationCount();
+        // Poll every 10s to keep badge fresh
+        const timer = setInterval(fetchNotificationCount, 10_000);
+        return () => clearInterval(timer);
     }, [userSession?.token]);
 
     return (

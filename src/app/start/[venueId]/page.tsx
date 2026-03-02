@@ -95,6 +95,9 @@ export default function LoginPage() {
                 JSON.stringify({
                     token: response.token,
                     user: {
+                        // Merge backend-returned user fields first (includes id, venueId, etc.)
+                        ...(response.user ?? {}),
+                        // Then overlay what we know from the form
                         nickname: normalized.nickname,
                         gender: gender!.toUpperCase(),
                         bio: normalized.bio,

@@ -46,6 +46,9 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     load();
+    // Poll every 8s so incoming requests appear without manual reload
+    const timer = setInterval(() => load(), 8_000);
+    return () => clearInterval(timer);
   }, []);
 
   async function onAccept(id: string) {
