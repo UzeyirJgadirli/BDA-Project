@@ -20,7 +20,7 @@ export default function Match() {
     interface User {
         userId: number;
         nickname: string;
-        // table: number;
+        tableNo: number;
         online: boolean;
         instagram: string;
     }
@@ -51,30 +51,29 @@ export default function Match() {
     const [reloadCooldown, setReloadCooldown] = useState(false);
 
     const fetchUsers = async (triggerCooldown = false) => {
-  try {
-    if (!userSession?.user?.venueId || !userSession?.token) return;
+        try {
+            if (!userSession?.user?.venueId || !userSession?.token) return;
 
-    setReloadLoading(true);
+            setReloadLoading(true);
 
-    if (triggerCooldown) {
-      setReloadCooldown(true);
-      setTimeout(() => setReloadCooldown(false), 2000);
-    }
+            if (triggerCooldown) {
+                setReloadCooldown(true);
+                setTimeout(() => setReloadCooldown(false), 2000);
+            }
 
-    const res = await getOnlineUsers(userSession.user.venueId, userSession.token);
+            const res = await getOnlineUsers(userSession.user.venueId, userSession.token);
 
-    // ✅ axios-style: users are in res.data
-    const users = Array.isArray((res as any)?.data) ? (res as any).data : [];
+            const users = Array.isArray(res) ? res : [];
 
-    console.log("Online Users:", users);
-    setUsers(users);
-  } catch (error) {
-    console.error(error);
-    setUsers([]); // optional: clear list on error
-  } finally {
-    setReloadLoading(false);
-  }
-};
+            console.log("Online Users:", users);
+            setUsers(users);
+        } catch (error) {
+            console.error(error);
+            setUsers([]); // optional: clear list on error
+        } finally {
+            setReloadLoading(false);
+        }
+    };
 
     useEffect(() => {
         fetchUsers();
@@ -140,7 +139,7 @@ export default function Match() {
             </div>
             <div className="max-w-6xl mx-auto flex flex-col gap-16">
                 <nav className="flex justify-between items-center">
-                    <ChevronLeft onClick={() => router.push("/desk")} className="cursor-pointer" />
+                    <ChevronLeft onClick={() => router.back()} className="cursor-pointer" />
                     <div className="flex justify-between items-center gap-8">
                         <div className="relative">
                             <button
@@ -196,24 +195,10 @@ export default function Match() {
                             `}
                             >
                                 <div className="flex gap-2">
-                                    {/* <span className="text-stone-400 font-semibold">masa No:7</span> */}
+                                    <span className="text-stone-400">Masa No: {user.tableNo}</span>
                                     <span>{user.nickname}</span>
                                 </div>
-                                <a
-                                    href={`https://instagram.com/${user.instagram}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="flex items-center gap-2 px-2"
-                                >
-                                    <p>@{user.instagram}</p>
-                                    <img
-                                        className="h-8"
-                                        src={
-                                            "https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Instagram_logo_2022.svg/960px-Instagram_logo_2022.svg.png"
-                                        }
-                                        alt="logo"
-                                    />
-                                </a>
+                                <img className="h-8" src={"/coffee-logo.svg"} alt="logo" />
                             </div>
                         ))}
                     </div>

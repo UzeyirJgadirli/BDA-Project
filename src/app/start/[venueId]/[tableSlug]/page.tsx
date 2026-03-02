@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Gender } from "@/services/auth";
-import { startSession } from "@/services";
+import { startSession, resolveTable, type ResolvedTable } from "@/services";
 
 type Errors = Partial<{
     nickname: string;
@@ -16,7 +16,7 @@ type Errors = Partial<{
 
 export default function LoginPage() {
     const router = useRouter();
-    const params = useParams<{ venueId?: string }>();
+    const params = useParams<{ venueId?: string; tableSlug?: string }>();
 
     const [nickname, setNickname] = useState("alissa");
     const [gender, setGender] = useState<Gender | null>(null);
@@ -29,6 +29,33 @@ export default function LoginPage() {
         return typeof raw === "string" ? raw.trim() : "";
     }, [params?.venueId]);
 
+    const tableSlug = useMemo(() => {
+        const raw = params?.tableSlug;
+        return typeof raw === "string" ? raw.trim() : "";
+    }, [params?.tableSlug]);
+
+    // ── Resolve table from QR slug ────────────────────────────────────────────
+    const [tableData, setTableData] = useState<ResolvedTable | null>(null);
+    const [tableLoading, setTableLoading] = useState(true);
+
+    useEffect(() => {
+        if (!tableSlug) {
+            setTableLoading(false);
+            return;
+        }
+        setTableLoading(true);
+        resolveTable(tableSlug)
+            .then((res) => {
+                setTableData(res);
+                setErrors({});
+            })
+            .catch(() => {
+                setTableData(null);
+                setErrors({ form: "Masa tapılmadı. QR kodu yenidən skan edin." });
+            })
+            .finally(() => setTableLoading(false));
+    }, [tableSlug]);
+
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
 
@@ -37,9 +64,9 @@ export default function LoginPage() {
             nickname: nickname.trim(),
             bio: bio.trim(),
             instagram: instagram.trim(),
-            venueId,
+            venueId: tableData?.venueId ?? venueId,
         };
-    }, [nickname, bio, instagram, venueId]);
+    }, [nickname, bio, instagram, tableData?.venueId, venueId]);
 
     const validation = useMemo(
         () =>
@@ -61,12 +88,12 @@ export default function LoginPage() {
         ],
     );
 
-    const canSubmit = validation.isValid && !submitting;
+    const canSubmit = validation.isValid && !submitting && !tableLoading && !!tableData;
 
     async function onSubmit() {
         // show errors if any
         setErrors(validation.errors);
-        if (!validation.isValid) return;
+        if (!validation.isValid || !tableData) return;
 
         setSubmitting(true);
         setErrors({}); // clear top error
@@ -86,8 +113,9 @@ export default function LoginPage() {
                 nickname: normalized.nickname,
                 gender: gender!.toUpperCase(),
                 bio: normalized.bio,
-                instagram: normalized.instagram ? normalized.instagram : undefined,
-                tableSlug: normalized.venueId,
+                instagram: normalized.instagram ? `@${normalized.instagram.replace(/^@/, "")}` : undefined,
+                venueId: tableData!.venueId,
+                tableSlug: tableSlug,
                 termsAccepted: acceptedRules,
             });
 
@@ -100,20 +128,22 @@ export default function LoginPage() {
                     user: {
                         // Merge backend-returned user fields first (includes id, venueId, etc.)
                         ...(response.user ?? {}),
-                        // Then overlay what we know from the form
+                        // Then overlay what we know from the form + resolved table data
                         nickname: normalized.nickname,
                         gender: gender!.toUpperCase(),
                         bio: normalized.bio,
                         instagram: normalized.instagram ? normalized.instagram : undefined,
-                        tableSlug: normalized.venueId,
-                        venueId: normalized.venueId,
+                        tableSlug,
+                        venueId: tableData?.venueId ?? venueId,
+                        tableNo: tableData?.tableNo,
+                        tableId: tableData?.tableId,
                         acceptedRules,
                     },
                 }),
             );
 
             // redirect to next page (adjust later with your team)
-            router.push(`/desk`); // or "/home" / "/match"
+            router.push(`/match`);
         } catch (e: any) {
             setErrors((prev) => ({
                 ...prev,
@@ -277,7 +307,11 @@ export default function LoginPage() {
                                     : "bg-[#F2C200]/40 text-black/60 cursor-not-allowed",
                             ].join(" ")}
                         >
-                            {submitting ? "Yoxlanılır..." : "Qaydalarla razıyam"}
+                            {tableLoading
+                                ? "Masa yoxlanılır..."
+                                : submitting
+                                  ? "Yoxlanılır..."
+                                  : "Qaydalarla razıyam"}
                         </button>
                     </div>
                 </section>

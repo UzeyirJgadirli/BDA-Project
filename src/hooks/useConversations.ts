@@ -11,139 +11,121 @@ import { getSocket } from "@/lib/socket";
 const CONV_POLL_INTERVAL_MS = 6_000;
 
 export function useConversations() {
-  const [items, setItems] = useState<Conversation[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
-  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
-  const router = useRouter();
+    const [items, setItems] = useState<Conversation[]>([]);
+    const [loading, setLoading] = useState<boolean>(true);
+    const [error, setError] = useState<string | null>(null);
+    const [wsConnected, setWsConnected] = useState(false);
+    const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+    const router = useRouter();
 
-  const refresh = useCallback(
-    async (silent = false) => {
-      if (!silent) setLoading(true);
-      setError(null);
+    const refresh = useCallback(
+        async (silent = false) => {
+            if (!silent) setLoading(true);
+            setError(null);
 
-      try {
+            try {
+                const token = getToken();
+                if (!token) {
+                    router.push("/");
+                    return;
+                }
+                const data = await getConversations(token);
+                setItems(data);
+            } catch (e: any) {
+                if (!silent) setError(e?.message || "Failed to load conversations");
+            } finally {
+                if (!silent) setLoading(false);
+            }
+        },
+        [router],
+    );
+
+    useEffect(() => {
+        refresh();
+    }, [refresh]);
+
+    // ─── WebSocket realtime ───────────────────────────────────────────────────
+
+    useEffect(() => {
         const token = getToken();
-        if (!token) {
-          router.push("/start/0");
-          return;
+        if (!token) return;
+
+        const socket = getSocket();
+        socket.connect(token);
+
+        function onNewMessage(data: unknown) {
+            const raw = data as any;
+            const msg = raw?.data ?? raw?.message ?? raw;
+            const convId = String(msg?.conversationId ?? msg?.conversation_id ?? msg?.chatId ?? "");
+            if (!convId) return;
+
+            const text = String(msg?.text ?? msg?.content ?? "");
+            const lastAt = msg?.createdAt ?? msg?.created_at ?? new Date().toISOString();
+
+            setItems((prev) => prev.map((c) => (c.id === convId ? { ...c, lastMessage: text, lastAt } : c)));
         }
-        const data = await getConversations(token);
-        setItems(data);
-      } catch (e: any) {
-        if (!silent) setError(e?.message || "Failed to load conversations");
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [router]
-  );
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+        function onConversationUpdated(data: unknown) {
+            const raw = data as any;
+            const conv = raw?.data ?? raw?.conversation ?? raw;
+            if (!conv?.id) return;
+            setItems((prev) => prev.map((c) => (c.id === String(conv.id) ? { ...c, ...conv } : c)));
+        }
 
-  // ─── WebSocket realtime ───────────────────────────────────────────────────
+        function onPresence(data: unknown) {
+            const raw = data as any;
+            const userId = String(raw?.userId ?? raw?.user_id ?? raw?.senderId ?? "");
+            const status: "online" | "offline" =
+                raw?.status === "online" || raw?.online === true ? "online" : "offline";
+            if (!userId) return;
 
-  useEffect(() => {
-    const token = getToken();
-    if (!token) return;
+            setItems((prev) => prev.map((c) => (c.id === userId ? { ...c, presence: status } : c)));
+        }
 
-    const socket = getSocket();
-    socket.connect(token);
+        function onConnected() {
+            setWsConnected(true);
+            refresh(true);
+        }
 
-    function onNewMessage(data: unknown) {
-      const raw = data as any;
-      const msg = raw?.data ?? raw?.message ?? raw;
-      const convId = String(
-        msg?.conversationId ?? msg?.conversation_id ?? msg?.chatId ?? ""
-      );
-      if (!convId) return;
+        function onDisconnected() {
+            setWsConnected(false);
+        }
 
-      const text = String(msg?.text ?? msg?.content ?? "");
-      const lastAt = msg?.createdAt ?? msg?.created_at ?? new Date().toISOString();
+        socket.on("_connected", onConnected);
+        socket.on("_disconnected", onDisconnected);
+        socket.on("message", onNewMessage);
+        socket.on("new_message", onNewMessage);
+        socket.on("chat_message", onNewMessage);
+        socket.on("conversation_updated", onConversationUpdated);
+        socket.on("presence", onPresence);
 
-      setItems((prev) =>
-        prev.map((c) =>
-          c.id === convId
-            ? { ...c, lastMessage: text, lastAt }
-            : c
-        )
-      );
-    }
+        if (socket.connected) onConnected();
 
-    function onConversationUpdated(data: unknown) {
-      const raw = data as any;
-      const conv = raw?.data ?? raw?.conversation ?? raw;
-      if (!conv?.id) return;
-      setItems((prev) =>
-        prev.map((c) =>
-          c.id === String(conv.id) ? { ...c, ...conv } : c
-        )
-      );
-    }
+        return () => {
+            socket.off("_connected", onConnected);
+            socket.off("_disconnected", onDisconnected);
+            socket.off("message", onNewMessage);
+            socket.off("new_message", onNewMessage);
+            socket.off("chat_message", onNewMessage);
+            socket.off("conversation_updated", onConversationUpdated);
+            socket.off("presence", onPresence);
+        };
+    }, [refresh]);
 
-    function onPresence(data: unknown) {
-      const raw = data as any;
-      const userId = String(
-        raw?.userId ?? raw?.user_id ?? raw?.senderId ?? ""
-      );
-      const status: "online" | "offline" =
-        raw?.status === "online" || raw?.online === true ? "online" : "offline";
-      if (!userId) return;
+    // ─── Polling fallback when WS is not connected ────────────────────────────
 
-      setItems((prev) =>
-        prev.map((c) =>
-          c.id === userId ? { ...c, presence: status } : c
-        )
-      );
-    }
+    useEffect(() => {
+        if (pollTimer.current) clearInterval(pollTimer.current);
+        pollTimer.current = setInterval(() => {
+            if (!wsConnected) refresh(true);
+        }, CONV_POLL_INTERVAL_MS);
+        return () => {
+            if (pollTimer.current) {
+                clearInterval(pollTimer.current);
+                pollTimer.current = null;
+            }
+        };
+    }, [wsConnected, refresh]);
 
-    function onConnected() {
-      setWsConnected(true);
-      refresh(true);
-    }
-
-    function onDisconnected() {
-      setWsConnected(false);
-    }
-
-    socket.on("_connected", onConnected);
-    socket.on("_disconnected", onDisconnected);
-    socket.on("message", onNewMessage);
-    socket.on("new_message", onNewMessage);
-    socket.on("chat_message", onNewMessage);
-    socket.on("conversation_updated", onConversationUpdated);
-    socket.on("presence", onPresence);
-
-    if (socket.connected) onConnected();
-
-    return () => {
-      socket.off("_connected", onConnected);
-      socket.off("_disconnected", onDisconnected);
-      socket.off("message", onNewMessage);
-      socket.off("new_message", onNewMessage);
-      socket.off("chat_message", onNewMessage);
-      socket.off("conversation_updated", onConversationUpdated);
-      socket.off("presence", onPresence);
-    };
-  }, [refresh]);
-
-  // ─── Polling fallback when WS is not connected ────────────────────────────
-
-  useEffect(() => {
-    if (pollTimer.current) clearInterval(pollTimer.current);
-    pollTimer.current = setInterval(() => {
-      if (!wsConnected) refresh(true);
-    }, CONV_POLL_INTERVAL_MS);
-    return () => {
-      if (pollTimer.current) {
-        clearInterval(pollTimer.current);
-        pollTimer.current = null;
-      }
-    };
-  }, [wsConnected, refresh]);
-
-  return { items, loading, error, refresh: () => refresh() };
+    return { items, loading, error, refresh: () => refresh() };
 }

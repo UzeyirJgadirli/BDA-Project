@@ -3,9 +3,18 @@
 import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 
 export default function Account() {
-    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
+    const [userSession, setUserSession] = useState<Record<string, any>>({});
+
+    useEffect(() => {
+        try {
+            setUserSession(JSON.parse(localStorage.getItem("userSession") || "{}"));
+        } catch {
+            setUserSession({});
+        }
+    }, []);
 
     const router = useRouter();
 
@@ -33,10 +42,10 @@ export default function Account() {
                                 height={80}
                             />
                         </div>
-                        <p className="font-semibold">{userSession?.user.username}</p>
+                        <p className="font-semibold">{userSession?.user?.username}</p>
                     </div>
                     <a
-                        href={`https://instagram.com/${userSession?.user.instagram}`}
+                        href={`https://instagram.com/${userSession?.user?.instagram}`}
                         target="_blank"
                         className="font-semibold text-xl flex items-center gap-2"
                     >
@@ -45,12 +54,12 @@ export default function Account() {
                             src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Instagram_logo_2022.svg/960px-Instagram_logo_2022.svg.png"
                             alt="instagram"
                         />
-                        Instagram: <span>@{userSession?.user.instagram}</span>
+                        Instagram: <span>@{userSession?.user?.instagram}</span>
                     </a>
                     <input
                         type="text"
                         className="bg-transparent outline-2 outline-white focus:outline-4 rounded-2xl px-5 py-3"
-                        value={userSession?.user.nickname}
+                        value={userSession?.user?.nickname}
                         disabled
                     />
                 </div>
