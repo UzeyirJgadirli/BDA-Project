@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Gender, login, saveSession } from "@/services/auth";
+import { Gender } from "@/services/auth";
 import { startSession } from "@/services";
 
 type Errors = Partial<{
@@ -24,7 +24,10 @@ export default function LoginPage() {
     const [instagram, setInstagram] = useState("alissa");
     const [acceptedRules, setAcceptedRules] = useState(false);
 
-    const [venueId, setVenueId] = useState(params?.venueId);
+    const venueId = useMemo(() => {
+        const raw = params?.venueId;
+        return typeof raw === "string" ? raw.trim() : "";
+    }, [params?.venueId]);
 
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState<Errors>({});
@@ -34,7 +37,7 @@ export default function LoginPage() {
             nickname: nickname.trim(),
             bio: bio.trim(),
             instagram: instagram.trim(),
-            venueId: venueId as string,
+            venueId,
         };
     }, [nickname, bio, instagram, venueId]);
 
@@ -308,6 +311,8 @@ function validateAll(input: {
         const ok = /^[a-zA-Z0-9._]{1,30}$/.test(ig);
         if (!ok) errors.instagram = "Instagram istifadəçi adı düzgün deyil.";
     }
+
+    if (!input.venueId) errors.form = "QR link yanlışdır. Zəhmət olmasa QR kodu yenidən skan edin.";
 
     if (!input.acceptedRules) errors.acceptedRules = "Davam etmək üçün razılıq verməlisən.";
 
