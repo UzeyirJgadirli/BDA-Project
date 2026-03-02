@@ -51,27 +51,30 @@ export default function Match() {
     const [reloadCooldown, setReloadCooldown] = useState(false);
 
     const fetchUsers = async (triggerCooldown = false) => {
-        try {
-            if (!userSession?.user?.venueId || !userSession?.token) {
-                return;
-            }
+  try {
+    if (!userSession?.user?.venueId || !userSession?.token) return;
 
-            setReloadLoading(true);
-            if (triggerCooldown) {
-                setReloadCooldown(true);
-                setTimeout(() => setReloadCooldown(false), 2000);
-            }
-            const response = await getOnlineUsers(userSession.user.venueId, userSession.token);
+    setReloadLoading(true);
 
-            console.log("Online Users: ", response);
+    if (triggerCooldown) {
+      setReloadCooldown(true);
+      setTimeout(() => setReloadCooldown(false), 2000);
+    }
 
-            setUsers(response);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setReloadLoading(false);
-        }
-    };
+    const res = await getOnlineUsers(userSession.user.venueId, userSession.token);
+
+    // ✅ axios-style: users are in res.data
+    const users = Array.isArray((res as any)?.data) ? (res as any).data : [];
+
+    console.log("Online Users:", users);
+    setUsers(users);
+  } catch (error) {
+    console.error(error);
+    setUsers([]); // optional: clear list on error
+  } finally {
+    setReloadLoading(false);
+  }
+};
 
     useEffect(() => {
         fetchUsers();
