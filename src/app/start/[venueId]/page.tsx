@@ -84,7 +84,7 @@ export default function LoginPage() {
                 gender: gender!.toUpperCase(),
                 bio: normalized.bio,
                 instagram: normalized.instagram ? normalized.instagram : undefined,
-                venueId: normalized.venueId,
+                tableSlug: normalized.venueId,
                 termsAccepted: acceptedRules,
             });
 
@@ -99,6 +99,7 @@ export default function LoginPage() {
                         gender: gender!.toUpperCase(),
                         bio: normalized.bio,
                         instagram: normalized.instagram ? normalized.instagram : undefined,
+                        tableSlug: normalized.venueId,
                         venueId: normalized.venueId,
                         acceptedRules,
                     },

@@ -21,7 +21,7 @@ export async function startSession(data: {
   gender: string;
   bio: string;
   instagram?: string;
-  venueId: string;
+  tableSlug: string;
   termsAccepted: boolean;
 }) {
   const res = await apiFetch<{ token: string; user: Record<string, unknown> }>(
