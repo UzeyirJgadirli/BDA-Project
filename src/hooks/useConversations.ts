@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Conversation } from "@/types/messages";
 import { getConversations } from "@/services/messages";
 import { getToken } from "@/lib/token";
 import { getSocket } from "@/lib/socket";
 
+/** Poll interval when WS is not connected (ms). */
+const CONV_POLL_INTERVAL_MS = 6_000;
+
 export function useConversations() {
   const [items, setItems] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const router = useRouter();
 
   const refresh = useCallback(
@@ -47,11 +52,6 @@ export function useConversations() {
 
     const socket = getSocket();
     socket.connect(token);
-
-    function onConnected() {
-      // Re-fetch to sync any missed updates
-      refresh(true);
-    }
 
     function onNewMessage(data: unknown) {
       const raw = data as any;
@@ -100,15 +100,28 @@ export function useConversations() {
       );
     }
 
+    function onConnected() {
+      setWsConnected(true);
+      refresh(true);
+    }
+
+    function onDisconnected() {
+      setWsConnected(false);
+    }
+
     socket.on("_connected", onConnected);
+    socket.on("_disconnected", onDisconnected);
     socket.on("message", onNewMessage);
     socket.on("new_message", onNewMessage);
     socket.on("chat_message", onNewMessage);
     socket.on("conversation_updated", onConversationUpdated);
     socket.on("presence", onPresence);
 
+    if (socket.connected) onConnected();
+
     return () => {
       socket.off("_connected", onConnected);
+      socket.off("_disconnected", onDisconnected);
       socket.off("message", onNewMessage);
       socket.off("new_message", onNewMessage);
       socket.off("chat_message", onNewMessage);
@@ -116,6 +129,21 @@ export function useConversations() {
       socket.off("presence", onPresence);
     };
   }, [refresh]);
+
+  // ─── Polling fallback when WS is not connected ────────────────────────────
+
+  useEffect(() => {
+    if (pollTimer.current) clearInterval(pollTimer.current);
+    pollTimer.current = setInterval(() => {
+      if (!wsConnected) refresh(true);
+    }, CONV_POLL_INTERVAL_MS);
+    return () => {
+      if (pollTimer.current) {
+        clearInterval(pollTimer.current);
+        pollTimer.current = null;
+      }
+    };
+  }, [wsConnected, refresh]);
 
   return { items, loading, error, refresh: () => refresh() };
 }

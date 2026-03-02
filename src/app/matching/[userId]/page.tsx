@@ -21,7 +21,9 @@ export default function Connecting() {
     const router = useRouter();
     const params = useParams<{ userId?: string }>();
 
-    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
+    const userSession = typeof window !== "undefined"
+      ? JSON.parse(localStorage.getItem("userSession") || "{}")
+      : {};
 
     useEffect(() => {
         (async () => {

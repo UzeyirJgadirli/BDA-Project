@@ -24,6 +24,11 @@ function asNumber(value: unknown): number | undefined {
 }
 
 function normalizeConversation(raw: any): Conversation | null {
+  // Debug: log raw shape so we can confirm the UUID field name
+  if (process.env.NODE_ENV !== "production") {
+    console.debug("[normalizeConversation] raw:", JSON.stringify(raw));
+  }
+
   const id =
     asString(raw?.id) ??
     asString(raw?.conversationId) ??
