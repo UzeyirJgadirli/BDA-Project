@@ -15,7 +15,7 @@ export default function ChatPage() {
   const params = useParams();
   const id = String(params.id);
 
-  const { messages, loading, sending, error, onSend, bottomRef, meId } =
+  const { messages, loading, sending, error, onSend, emitTyping, bottomRef, meId, connected, typingUsers } =
     useChat(id);
 
   // ✅ Fixed: resolve the real conversation title instead of showing "chat {id}"
@@ -41,7 +41,7 @@ export default function ChatPage() {
 
   return (
     <div className="fixed inset-0 bg-[#0b0b0d] text-white flex flex-col">
-      <ChatHeader title={headerTitle} presence={headerPresence} />
+      <ChatHeader title={headerTitle} presence={headerPresence} wsConnected={connected} />
 
       <div className="flex-1 overflow-hidden flex flex-col">
         {loading ? (
@@ -51,11 +51,11 @@ export default function ChatPage() {
         ) : error ? (
           <div className="flex-1 p-6 text-red-300">{error}</div>
         ) : (
-          <ChatThread messages={messages} meId={meId} bottomRef={bottomRef} />
+          <ChatThread messages={messages} meId={meId} typingUsers={typingUsers} bottomRef={bottomRef} />
         )}
       </div>
 
-      <ChatInput onSend={onSend} disabled={sending} />
+      <ChatInput onSend={onSend} onTyping={emitTyping} disabled={sending} />
 
       <div className="bg-[#0b0b0d] border-t border-white/10 px-4 py-4 max-h-[30vh] overflow-y-auto">
         <ChatReminder />

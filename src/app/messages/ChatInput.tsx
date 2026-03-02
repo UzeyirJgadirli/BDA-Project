@@ -10,9 +10,12 @@ const EMOJIS = [
 
 export default function ChatInput({
   onSend,
+  onTyping,
   disabled,
 }: {
   onSend: (text: string) => void | Promise<void>;
+  /** Called when the user is typing (debounced upstream). */
+  onTyping?: () => void;
   disabled?: boolean;
 }) {
   const [text, setText] = useState("");
@@ -88,7 +91,10 @@ export default function ChatInput({
         <input
           ref={inputRef}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            onTyping?.();
+          }}
           placeholder="Mesaj yaz..."
           className="flex-1 bg-transparent outline-none text-sm text-white placeholder:text-white/40 px-1"
           onKeyDown={(e) => {

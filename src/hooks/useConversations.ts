@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Conversation } from "@/types/messages";
-// ✅ Fixed: import from messages service (which handles mock + correct types)
 import { getConversations } from "@/services/messages";
 import { getToken } from "@/lib/token";
+import { getSocket } from "@/lib/socket";
 
 export function useConversations() {
   const [items, setItems] = useState<Conversation[]>([]);
@@ -13,29 +13,109 @@ export function useConversations() {
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const refresh = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setError(null);
 
-    try {
-      const token = getToken();
-      if (!token) {
-        router.push("/start/0");
-        return;
+      try {
+        const token = getToken();
+        if (!token) {
+          router.push("/start/0");
+          return;
+        }
+        const data = await getConversations(token);
+        setItems(data);
+      } catch (e: any) {
+        if (!silent) setError(e?.message || "Failed to load conversations");
+      } finally {
+        if (!silent) setLoading(false);
       }
-
-      const data = await getConversations(token);
-      setItems(data);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load conversations");
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
+    },
+    [router]
+  );
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  return { items, loading, error, refresh };
+  // ─── WebSocket realtime ───────────────────────────────────────────────────
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+
+    const socket = getSocket();
+    socket.connect(token);
+
+    function onConnected() {
+      // Re-fetch to sync any missed updates
+      refresh(true);
+    }
+
+    function onNewMessage(data: unknown) {
+      const raw = data as any;
+      const msg = raw?.data ?? raw?.message ?? raw;
+      const convId = String(
+        msg?.conversationId ?? msg?.conversation_id ?? msg?.chatId ?? ""
+      );
+      if (!convId) return;
+
+      const text = String(msg?.text ?? msg?.content ?? "");
+      const lastAt = msg?.createdAt ?? msg?.created_at ?? new Date().toISOString();
+
+      setItems((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? { ...c, lastMessage: text, lastAt }
+            : c
+        )
+      );
+    }
+
+    function onConversationUpdated(data: unknown) {
+      const raw = data as any;
+      const conv = raw?.data ?? raw?.conversation ?? raw;
+      if (!conv?.id) return;
+      setItems((prev) =>
+        prev.map((c) =>
+          c.id === String(conv.id) ? { ...c, ...conv } : c
+        )
+      );
+    }
+
+    function onPresence(data: unknown) {
+      const raw = data as any;
+      const userId = String(
+        raw?.userId ?? raw?.user_id ?? raw?.senderId ?? ""
+      );
+      const status: "online" | "offline" =
+        raw?.status === "online" || raw?.online === true ? "online" : "offline";
+      if (!userId) return;
+
+      setItems((prev) =>
+        prev.map((c) =>
+          c.id === userId ? { ...c, presence: status } : c
+        )
+      );
+    }
+
+    socket.on("_connected", onConnected);
+    socket.on("message", onNewMessage);
+    socket.on("new_message", onNewMessage);
+    socket.on("chat_message", onNewMessage);
+    socket.on("conversation_updated", onConversationUpdated);
+    socket.on("presence", onPresence);
+
+    return () => {
+      socket.off("_connected", onConnected);
+      socket.off("message", onNewMessage);
+      socket.off("new_message", onNewMessage);
+      socket.off("chat_message", onNewMessage);
+      socket.off("conversation_updated", onConversationUpdated);
+      socket.off("presence", onPresence);
+    };
+  }, [refresh]);
+
+  return { items, loading, error, refresh: () => refresh() };
 }

@@ -1,42 +1,227 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Message } from "@/types/messages";
 import { getMessages, sendMessage } from "@/services/messages";
 import { getToken, getMyUserId } from "@/lib/token";
+import { getSocket } from "@/lib/socket";
+
+/** Fallback REST poll interval while WebSocket is disconnected. */
+const POLL_INTERVAL_MS = 8_000;
+
+/** Debounce interval for emitting typing events (don't spam the server). */
+const TYPING_DEBOUNCE_MS = 2_000;
 
 export function useChat(conversationId: string) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
 
-  // ✅ Fixed: read the real user ID from localStorage instead of hardcoding "me"
-  // Falls back to "me" only when in mock mode (senderId is set to "me" in mock data)
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const typingDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set to true on any server error — stops all further silent retries. */
+  const pollDisabled = useRef(false);
+
+  // Read the real user ID from localStorage – falls back to "me" in mock mode.
   const meId = useMemo(() => getMyUserId() ?? "me", []);
 
-  async function load() {
-    setLoading(true);
-    setError(null);
+  // ─── Helpers ────────────────────────────────────────────────────────────────
 
-    try {
-      const token = getToken();
-      if (!token) throw new Error("Token tapılmadı. Yenidən giriş edin.");
+  /** Upsert a message: replace optimistic duplicates or existing ids. */
+  const upsertMessage = useCallback((incoming: Message) => {
+    setMessages((prev) => {
+      // Exact id match → update in place
+      const byId = prev.findIndex((m) => m.id === incoming.id);
+      if (byId !== -1) {
+        const next = [...prev];
+        next[byId] = incoming;
+        return next;
+      }
+      // Optimistic placeholder match (same sender + text, not yet confirmed)
+      const byOptimistic = prev.findIndex(
+        (m) =>
+          m.id.startsWith("optimistic-") &&
+          m.text === incoming.text &&
+          m.senderId === incoming.senderId
+      );
+      if (byOptimistic !== -1) {
+        const next = [...prev];
+        next[byOptimistic] = incoming;
+        return next;
+      }
+      return [...prev, incoming];
+    });
+  }, []);
 
-      // ✅ Fixed: getMessages always returns Paginated<Message>, no more fragile fallback
-      const { items } = await getMessages(conversationId, token);
-      setMessages(items);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load messages");
-    } finally {
-      setLoading(false);
+  // ─── Initial load + silent refresh ──────────────────────────────────────────
+
+  const load = useCallback(
+    async (silent = false) => {
+      // Never retry if a server error already occurred
+      if (silent && pollDisabled.current) return;
+
+      if (!silent) {
+        setLoading(true);
+        setError(null);
+      }
+      try {
+        const token = getToken();
+        if (!token) throw new Error("Token tapılmadı. Yenidən giriş edin.");
+        const { items } = await getMessages(conversationId, token);
+        pollDisabled.current = false; // reset on success
+        setMessages(items);
+      } catch (e: any) {
+        // Disable all future silent polls on any error (5xx, 4xx, network, etc.)
+        if (silent) {
+          pollDisabled.current = true;
+          return;
+        }
+        setError(e?.message || "Failed to load messages");
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [conversationId]
+  );
+
+  // Initial fetch
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // ─── WebSocket realtime ──────────────────────────────────────────────────────
+
+  useEffect(() => {
+    const token = getToken();
+    if (!token) return;
+
+    const socket = getSocket();
+    socket.connect(token);
+
+    function onConnected() {
+      setConnected(true);
+      socket.send({ type: "join", conversationId });
+      // Re-fetch to catch any messages missed during reconnect
+      load(true);
     }
+
+    function onDisconnected() {
+      setConnected(false);
+    }
+
+    function onNewMessage(data: unknown) {
+      const raw = data as any;
+      // Server may nest the message under .data or .message
+      const msg = raw?.data ?? raw?.message ?? raw;
+      if (!msg?.id) return;
+
+      const convId =
+        msg.conversationId ?? msg.conversation_id ?? msg.chatId ?? "";
+      if (convId && convId !== conversationId) return;
+
+      upsertMessage({
+        id: String(msg.id),
+        conversationId,
+        senderId: String(
+          msg.senderId ?? msg.sender?.id ?? msg.fromUserId ?? "unknown"
+        ),
+        senderName:
+          msg.senderName ?? msg.sender?.nickname ?? msg.fromUser?.nickname ?? undefined,
+        text: String(msg.text ?? msg.content ?? ""),
+        createdAt:
+          msg.createdAt ?? msg.created_at ?? msg.timestamp ?? new Date().toISOString(),
+        status: "sent",
+      });
+    }
+
+    function onTyping(data: unknown) {
+      const raw = data as any;
+      const convId =
+        raw?.conversationId ?? raw?.conversation_id ?? raw?.chatId ?? "";
+      if (convId && convId !== conversationId) return;
+
+      const userId = String(raw?.userId ?? raw?.senderId ?? raw?.user_id ?? "");
+      if (!userId || userId === meId) return;
+
+      setTypingUsers((prev) =>
+        prev.includes(userId) ? prev : [...prev, userId]
+      );
+
+      // Auto-clear after 3 seconds of silence
+      setTimeout(() => {
+        setTypingUsers((prev) => prev.filter((id) => id !== userId));
+      }, 3_000);
+    }
+
+    socket.on("_connected", onConnected);
+    socket.on("_disconnected", onDisconnected);
+    // Handle common server event names
+    socket.on("message", onNewMessage);
+    socket.on("new_message", onNewMessage);
+    socket.on("chat_message", onNewMessage);
+    socket.on("typing", onTyping);
+
+    // If socket was already open when this hook mounted, join immediately
+    if (socket.connected) onConnected();
+
+    return () => {
+      socket.off("_connected", onConnected);
+      socket.off("_disconnected", onDisconnected);
+      socket.off("message", onNewMessage);
+      socket.off("new_message", onNewMessage);
+      socket.off("chat_message", onNewMessage);
+      socket.off("typing", onTyping);
+      socket.send({ type: "leave", conversationId });
+    };
+  }, [conversationId, meId, load, upsertMessage]);
+
+  // ─── Fallback polling (while WS is disconnected) ─────────────────────────────
+
+  useEffect(() => {
+    // Prevent StrictMode from creating two intervals simultaneously
+    if (pollTimer.current) clearInterval(pollTimer.current);
+
+    pollTimer.current = setInterval(() => {
+      if (!connected) load(true);
+    }, POLL_INTERVAL_MS);
+    return () => {
+      if (pollTimer.current) {
+        clearInterval(pollTimer.current);
+        pollTimer.current = null;
+      }
+    };
+  }, [connected, load]);
+
+  // Reset disabled flag when conversation changes
+  useEffect(() => {
+    pollDisabled.current = false;
+  }, [conversationId]);
+
+  // ─── Scroll to bottom ────────────────────────────────────────────────────────
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, typingUsers.length]);
+
+  // ─── Public actions ──────────────────────────────────────────────────────────
+
+  /** Emit a typing event (debounced). */
+  function emitTyping() {
+    if (typingDebounce.current) return; // already sent recently
+    const socket = getSocket();
+    if (!socket.connected) return;
+    socket.send({ type: "typing", conversationId });
+    typingDebounce.current = setTimeout(() => {
+      typingDebounce.current = null;
+    }, TYPING_DEBOUNCE_MS);
   }
 
   async function onSend(text: string) {
     if (!text.trim()) return;
-
     const token = getToken();
     if (!token) {
       setError("Token tapılmadı. Yenidən giriş edin.");
@@ -53,30 +238,39 @@ export function useChat(conversationId: string) {
       senderName: "Me",
       text,
       createdAt: new Date().toISOString(),
+      status: "sending",
     };
-
     setMessages((prev) => [...prev, optimistic]);
 
     try {
       const saved = await sendMessage({ conversationId, text }, token);
       setMessages((prev) =>
-        prev.map((m) => (m.id === optimistic.id ? saved : m))
+        prev.map((m) =>
+          m.id === optimistic.id ? { ...saved, status: "sent" } : m
+        )
       );
     } catch (e: any) {
-      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === optimistic.id ? { ...m, status: "failed" } : m
+        )
+      );
       setError(e?.message || "Failed to send");
     } finally {
       setSending(false);
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [conversationId]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
-
-  return { messages, loading, sending, error, onSend, bottomRef, meId };
+  return {
+    messages,
+    loading,
+    sending,
+    error,
+    connected,
+    typingUsers,
+    onSend,
+    emitTyping,
+    bottomRef,
+    meId,
+  };
 }

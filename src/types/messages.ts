@@ -1,5 +1,8 @@
 export type UserPresence = "online" | "offline";
 
+/** Optimistic send state attached to locally-created messages. */
+export type MessageStatus = "sending" | "sent" | "failed";
+
 export type Conversation = {
   id: string;
   title: string;          // e.g. "huseyn"
@@ -17,6 +20,8 @@ export type Message = {
   senderName?: string;
   text: string;
   createdAt: string;      // ISO
+  /** Optimistic status – only present on locally-created messages. */
+  status?: MessageStatus;
 };
 
 export type Paginated<T> = {
