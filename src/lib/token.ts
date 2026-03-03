@@ -32,10 +32,26 @@ export function getMyUserId(): string | null {
     const raw = localStorage.getItem("userSession");
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed?.user?.id ?? null;
+    const u = parsed?.user ?? parsed;
+    // Check every field name the backend might use for the user/session ID
+    return (
+      asId(u?.id) ??
+      asId(u?.userId) ??
+      asId(u?.sessionId) ??
+      asId(u?.session_id) ??
+      asId(u?.user_id) ??
+      asId(u?._id) ??
+      asId(u?.uuid) ??
+      null
+    );
   } catch {
     return null;
   }
+}
+
+function asId(v: unknown): string | null {
+  if (v === null || v === undefined || v === "") return null;
+  return String(v);
 }
 
 /**

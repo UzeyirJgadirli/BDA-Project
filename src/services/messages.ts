@@ -24,7 +24,7 @@ function asNumber(value: unknown): number | undefined {
 }
 
 function normalizeConversation(raw: any): Conversation | null {
-  // Debug: log raw shape so we can confirm the UUID field name
+  // Always log in dev so we can see the exact field names the backend uses
   if (process.env.NODE_ENV !== "production") {
     console.debug("[normalizeConversation] raw:", JSON.stringify(raw));
   }
@@ -104,6 +104,11 @@ function normalizeMessage(raw: any, fallbackConversationId: string): Message | n
 
   if (!id || !text) return null;
 
+  // Debug: log the raw shape so we can confirm the senderId field name
+  if (process.env.NODE_ENV !== "production") {
+    console.debug("[normalizeMessage] raw:", JSON.stringify(raw));
+  }
+
   return {
     id,
     conversationId:
@@ -112,9 +117,14 @@ function normalizeMessage(raw: any, fallbackConversationId: string): Message | n
       fallbackConversationId,
     senderId:
       asString(raw?.senderId) ??
+      asString(raw?.sender_id) ??
       asString(raw?.sender?.id) ??
+      asString(raw?.sessionId) ??
+      asString(raw?.session_id) ??
       asString(raw?.fromUserId) ??
+      asString(raw?.fromSessionId) ??
       asString(raw?.userId) ??
+      asString(raw?.user_id) ??
       "unknown",
     senderName:
       asString(raw?.senderName) ??

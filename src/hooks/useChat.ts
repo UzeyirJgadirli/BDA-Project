@@ -18,6 +18,8 @@ export function useChat(conversationId: string) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
+  /** Becomes true once WS has connected at least once — used to show reconnecting badge. */
+  const wasEverConnected = useRef(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -88,6 +90,13 @@ export function useChat(conversationId: string) {
     [conversationId]
   );
 
+  // Debug: log meId so we can confirm it matches message senderIds
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production") {
+      console.debug("[useChat] meId:", meId);
+    }
+  }, [meId]);
+
   // Initial fetch
   useEffect(() => {
     load();
@@ -104,13 +113,16 @@ export function useChat(conversationId: string) {
 
     function onConnected() {
       setConnected(true);
+      wasEverConnected.current = true;
       socket.send({ type: "join", conversationId });
       // Re-fetch to catch any messages missed during reconnect
       load(true);
     }
 
     function onDisconnected() {
-      setConnected(false);
+      // Only mark as disconnected if we were connected before
+      // (avoids showing "reconnecting" badge on initial load when WS isn't configured)
+      if (wasEverConnected.current) setConnected(false);
     }
 
     function onNewMessage(data: unknown) {
@@ -244,9 +256,11 @@ export function useChat(conversationId: string) {
 
     try {
       const saved = await sendMessage({ conversationId, text }, token);
+      // Keep senderId as meId — the server may return a different ID format
+      // than what is stored in localStorage, which would push the bubble to the left.
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === optimistic.id ? { ...saved, status: "sent" } : m
+          m.id === optimistic.id ? { ...saved, senderId: meId, status: "sent" } : m
         )
       );
     } catch (e: any) {
