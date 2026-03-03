@@ -27,6 +27,12 @@ export function useChat(conversationId: string) {
   const typingDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Set to true on any server error — stops all further silent retries. */
   const pollDisabled = useRef(false);
+  /**
+   * Real server-assigned IDs of messages the current user sent.
+   * Used to re-stamp senderId after load() replaces the message list,
+   * since the server's senderId format may differ from meId in localStorage.
+   */
+  const myMessageIds = useRef<Set<string>>(new Set());
 
   // Read the real user ID from localStorage – falls back to "me" in mock mode.
   const meId = useMemo(() => getMyUserId() ?? "me", []);
@@ -75,7 +81,12 @@ export function useChat(conversationId: string) {
         if (!token) throw new Error("Token tapılmadı. Yenidən giriş edin.");
         const { items } = await getMessages(conversationId, token);
         pollDisabled.current = false; // reset on success
-        setMessages(items);
+        // Re-stamp senderId for messages we know we sent, so they always
+        // appear on the right even if the server uses a different ID format.
+        const stamped = items.map((m) =>
+          myMessageIds.current.has(m.id) ? { ...m, senderId: meId } : m
+        );
+        setMessages(stamped);
       } catch (e: any) {
         // Disable all future silent polls on any error (5xx, 4xx, network, etc.)
         if (silent) {
@@ -256,6 +267,8 @@ export function useChat(conversationId: string) {
 
     try {
       const saved = await sendMessage({ conversationId, text }, token);
+      // Record the real server ID so load() can restamp it after a refresh.
+      if (saved.id) myMessageIds.current.add(saved.id);
       // Keep senderId as meId — the server may return a different ID format
       // than what is stored in localStorage, which would push the bubble to the left.
       setMessages((prev) =>
