@@ -21,6 +21,10 @@ export function useChat(conversationId: string) {
   /** Becomes true once WS has connected at least once — used to show reconnecting badge. */
   const wasEverConnected = useRef(false);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  /** Name of the other person, derived from their messages' senderName. */
+  const [peerName, setPeerName] = useState<string | null>(null);
+  /** Online status of the other person, tracked via WS presence events. */
+  const [peerOnline, setPeerOnline] = useState<boolean>(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -87,6 +91,11 @@ export function useChat(conversationId: string) {
           myMessageIds.current.has(m.id) ? { ...m, senderId: meId } : m
         );
         setMessages(stamped);
+        // Derive peer name from the first message that isn't ours
+        const peerMsg = stamped.find(
+          (m) => String(m.senderId) !== String(meId) && m.senderName
+        );
+        if (peerMsg?.senderName) setPeerName(peerMsg.senderName);
       } catch (e: any) {
         // Disable all future silent polls on any error (5xx, 4xx, network, etc.)
         if (silent) {
@@ -146,19 +155,48 @@ export function useChat(conversationId: string) {
         msg.conversationId ?? msg.conversation_id ?? msg.chatId ?? "";
       if (convId && convId !== conversationId) return;
 
+      const incomingSenderId = String(
+        msg.senderId ?? msg.sender_id ?? msg.sender?.id ?? msg.fromUserId ?? "unknown"
+      );
+      const incomingSenderName: string | undefined =
+        msg.senderName ?? msg.sender?.nickname ?? msg.sender?.name ??
+        msg.fromUser?.nickname ?? msg.fromUser?.name ?? undefined;
+
+      // If this message is from the other person, capture their name
+      if (incomingSenderId !== String(meId) && incomingSenderName) {
+        setPeerName(incomingSenderName);
+        setPeerOnline(true); // they just sent a message — they're clearly online
+      }
+
       upsertMessage({
         id: String(msg.id),
         conversationId,
-        senderId: String(
-          msg.senderId ?? msg.sender?.id ?? msg.fromUserId ?? "unknown"
-        ),
-        senderName:
-          msg.senderName ?? msg.sender?.nickname ?? msg.fromUser?.nickname ?? undefined,
+        senderId: incomingSenderId,
+        senderName: incomingSenderName,
         text: String(msg.text ?? msg.content ?? ""),
         createdAt:
           msg.createdAt ?? msg.created_at ?? msg.timestamp ?? new Date().toISOString(),
         status: "sent",
       });
+    }
+
+    function onPresence(data: unknown) {
+      const raw = data as any;
+      // Some backends scope presence to a conversation, others are global
+      const convId = raw?.conversationId ?? raw?.conversation_id ?? raw?.chatId ?? "";
+      if (convId && convId !== conversationId) return;
+      const isOnline =
+        raw?.status === "online" ||
+        raw?.online === true ||
+        raw?.presence === "online" ||
+        raw?.isOnline === true;
+      const isOffline =
+        raw?.status === "offline" ||
+        raw?.online === false ||
+        raw?.presence === "offline" ||
+        raw?.isOnline === false;
+      if (isOnline) setPeerOnline(true);
+      else if (isOffline) setPeerOnline(false);
     }
 
     function onTyping(data: unknown) {
@@ -187,6 +225,7 @@ export function useChat(conversationId: string) {
     socket.on("new_message", onNewMessage);
     socket.on("chat_message", onNewMessage);
     socket.on("typing", onTyping);
+    socket.on("presence", onPresence);
 
     // If socket was already open when this hook mounted, join immediately
     if (socket.connected) onConnected();
@@ -198,6 +237,7 @@ export function useChat(conversationId: string) {
       socket.off("new_message", onNewMessage);
       socket.off("chat_message", onNewMessage);
       socket.off("typing", onTyping);
+      socket.off("presence", onPresence);
       socket.send({ type: "leave", conversationId });
     };
   }, [conversationId, meId, load, upsertMessage]);
@@ -300,5 +340,9 @@ export function useChat(conversationId: string) {
     emitTyping,
     bottomRef,
     meId,
+    /** Name of the other person in this conversation (from their messages). */
+    peerName,
+    /** Whether the other person is currently online (from WS presence). */
+    peerOnline,
   };
 }

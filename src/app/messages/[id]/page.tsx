@@ -15,10 +15,12 @@ export default function ChatPage() {
   const params = useParams();
   const id = String(params.id);
 
-  const { messages, loading, sending, error, onSend, emitTyping, bottomRef, meId, connected, typingUsers } =
+  const { messages, loading, sending, error, onSend, emitTyping, bottomRef, meId, connected, typingUsers, peerName, peerOnline } =
     useChat(id);
 
-  // ✅ Fixed: resolve the real conversation title instead of showing "chat {id}"
+  // Fetch conversation list to get title/presence as first attempt.
+  // peerName and peerOnline from useChat (derived from messages + WS) are authoritative
+  // and will override this once messages load.
   const [conversation, setConversation] = useState<Conversation | null>(null);
 
   useEffect(() => {
@@ -36,8 +38,10 @@ export default function ChatPage() {
     fetchTitle();
   }, [id]);
 
-  const headerTitle = conversation?.title ?? `Chat ${id}`;
-  const headerPresence = conversation?.presence ?? "offline";
+  // peerName from messages is most reliable; fall back to conversation metadata
+  const headerTitle = peerName ?? (conversation?.title !== "Unknown" ? conversation?.title : null) ?? `Chat ${id}`;
+  // peerOnline from WS presence is most reliable; fall back to conversation metadata
+  const headerPresence: "online" | "offline" = peerOnline ? "online" : (conversation?.presence ?? "offline");
 
   return (
     <div className="fixed inset-0 bg-[#0b0b0d] text-white flex flex-col">
