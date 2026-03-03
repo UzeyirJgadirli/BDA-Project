@@ -302,8 +302,6 @@ export async function sendMessage(
       method: "POST",
       body: JSON.stringify({
         content: normalizedText,
-        text: normalizedText,
-        message: normalizedText,
       }),
       token,
     }
