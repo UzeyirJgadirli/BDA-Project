@@ -47,7 +47,12 @@ export default function ChatPage() {
     } catch {}
   }, [id]);
 
-  const headerTitle = peerName ?? savedPeerName ?? (conversation?.title !== "Unknown" ? conversation?.title : null) ?? id;
+  // Never surface a raw UUID as the chat title — fall back to a friendly placeholder.
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const convTitle = conversation?.title && conversation.title !== "Unknown" && !UUID_RE.test(conversation.title)
+    ? conversation.title
+    : null;
+  const headerTitle = peerName ?? savedPeerName ?? convTitle ?? "Söhbətçi";
   // peerOnline from WS presence is most reliable; fall back to conversation metadata
   const headerPresence: "online" | "offline" = peerOnline ? "online" : (conversation?.presence ?? "offline");
 

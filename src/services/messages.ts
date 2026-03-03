@@ -8,6 +8,11 @@ import type {
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUUID(s: string): boolean {
+  return UUID_RE.test(s.trim());
+}
+
 /**
  * Recursively searches an object for any key that looks like a display name.
  * Last-resort fallback when the backend uses unexpected field names.
@@ -17,8 +22,11 @@ function deepFindNickname(obj: unknown, depth = 0): string | null {
   const NAME_KEYS = ["nickname", "name", "username", "displayName", "display_name", "nick"];
   for (const key of NAME_KEYS) {
     const val = (obj as Record<string, unknown>)[key];
-    if (typeof val === "string" && val.trim() && val.toLowerCase() !== "unknown") {
-      return val.trim();
+    if (typeof val === "string" && val.trim()) {
+      const trimmed = val.trim();
+      if (trimmed.toLowerCase() === "unknown") continue;
+      if (UUID_RE.test(trimmed)) continue;
+      return trimmed;
     }
   }
   for (const val of Object.values(obj as Record<string, unknown>)) {
@@ -34,6 +42,15 @@ function asString(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value;
   if (typeof value === "number") return String(value);
   return null;
+}
+
+/** Like asString but rejects UUID-looking values — used for display names. */
+function asName(value: unknown): string | null {
+  const s = asString(value);
+  if (!s) return null;
+  if (isUUID(s)) return null;
+  if (s.toLowerCase() === "unknown") return null;
+  return s;
 }
 
 function asNumber(value: unknown): number | undefined {
@@ -61,20 +78,37 @@ function normalizeConversation(raw: any): Conversation | null {
   if (!id) return null;
 
   const title =
-    asString(raw?.title) ??
-    asString(raw?.name) ??
-    asString(raw?.nickname) ??
-    asString(raw?.otherUser?.nickname) ??
-    asString(raw?.otherUser?.name) ??
-    asString(raw?.peer?.nickname) ??
-    asString(raw?.peer?.name) ??
-    asString(raw?.partner?.nickname) ??
-    asString(raw?.partner?.name) ??
-    asString(raw?.user?.nickname) ??
-    asString(raw?.receiver?.nickname) ??
-    asString(raw?.participants?.[0]?.nickname) ??
-    asString(raw?.otherNickname) ??
-    asString(raw?.peerNickname) ??
+    asName(raw?.title) ??
+    asName(raw?.nickname) ??
+    asName(raw?.otherUserNickname) ??
+    asName(raw?.peerNickname) ??
+    asName(raw?.otherNickname) ??
+    asName(raw?.matchedNickname) ??
+    asName(raw?.senderNickname) ??
+    asName(raw?.fromNickname) ??
+    asName(raw?.otherUser?.nickname) ??
+    asName(raw?.otherUser?.name) ??
+    asName(raw?.otherUser?.username) ??
+    asName(raw?.otherUser?.displayName) ??
+    asName(raw?.peer?.nickname) ??
+    asName(raw?.peer?.name) ??
+    asName(raw?.peer?.username) ??
+    asName(raw?.partner?.nickname) ??
+    asName(raw?.partner?.name) ??
+    asName(raw?.partner?.username) ??
+    asName(raw?.user?.nickname) ??
+    asName(raw?.user?.name) ??
+    asName(raw?.receiver?.nickname) ??
+    asName(raw?.receiver?.name) ??
+    asName(raw?.matchedUser?.nickname) ??
+    asName(raw?.matchedUser?.name) ??
+    asName(raw?.fromUser?.nickname) ??
+    asName(raw?.fromUser?.name) ??
+    asName(raw?.participants?.[0]?.nickname) ??
+    asName(raw?.participants?.[0]?.name) ??
+    asName(raw?.participants?.[1]?.nickname) ??
+    asName(raw?.participants?.[1]?.name) ??
+    asName(raw?.name) ??
     deepFindNickname(raw) ??
     "Unknown";
 
@@ -150,9 +184,17 @@ function normalizeMessage(raw: any, fallbackConversationId: string): Message | n
       asString(raw?.user_id) ??
       "unknown",
     senderName:
-      asString(raw?.senderName) ??
-      asString(raw?.sender?.nickname) ??
-      asString(raw?.fromUser?.nickname) ??
+      asName(raw?.senderName) ??
+      asName(raw?.sender?.nickname) ??
+      asName(raw?.sender?.name) ??
+      asName(raw?.sender?.username) ??
+      asName(raw?.sender?.displayName) ??
+      asName(raw?.fromUser?.nickname) ??
+      asName(raw?.fromUser?.name) ??
+      asName(raw?.fromNickname) ??
+      asName(raw?.senderNickname) ??
+      asName(raw?.user?.nickname) ??
+      asName(raw?.user?.name) ??
       undefined,
     text,
     createdAt:
