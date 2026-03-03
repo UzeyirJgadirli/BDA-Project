@@ -3,7 +3,6 @@
  * All calls now use the unified `apiFetch` client (no more axios dependency).
  */
 import { apiFetch } from "@/lib/api";
-import { text } from "stream/consumers";
 
 const auth = (token: string) => ({ token });
 
