@@ -38,8 +38,16 @@ export default function ChatPage() {
     fetchTitle();
   }, [id]);
 
-  // peerName from messages is most reliable; fall back to conversation metadata
-  const headerTitle = peerName ?? (conversation?.title !== "Unknown" ? conversation?.title : null) ?? `Chat ${id}`;
+  // Name saved at accept-time in notifications page — most reliable before any messages arrive
+  const [savedPeerName, setSavedPeerName] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const peers = JSON.parse(localStorage.getItem("peer_names") || "{}");
+      setSavedPeerName(peers[id] ?? null);
+    } catch {}
+  }, [id]);
+
+  const headerTitle = peerName ?? savedPeerName ?? (conversation?.title !== "Unknown" ? conversation?.title : null) ?? id;
   // peerOnline from WS presence is most reliable; fall back to conversation metadata
   const headerPresence: "online" | "offline" = peerOnline ? "online" : (conversation?.presence ?? "offline");
 

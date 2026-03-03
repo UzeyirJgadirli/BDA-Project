@@ -8,6 +8,28 @@ import type {
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
 
+/**
+ * Recursively searches an object for any key that looks like a display name.
+ * Last-resort fallback when the backend uses unexpected field names.
+ */
+function deepFindNickname(obj: unknown, depth = 0): string | null {
+  if (depth > 4 || !obj || typeof obj !== "object") return null;
+  const NAME_KEYS = ["nickname", "name", "username", "displayName", "display_name", "nick"];
+  for (const key of NAME_KEYS) {
+    const val = (obj as Record<string, unknown>)[key];
+    if (typeof val === "string" && val.trim() && val.toLowerCase() !== "unknown") {
+      return val.trim();
+    }
+  }
+  for (const val of Object.values(obj as Record<string, unknown>)) {
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      const found = deepFindNickname(val, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 function asString(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value;
   if (typeof value === "number") return String(value);
@@ -53,6 +75,7 @@ function normalizeConversation(raw: any): Conversation | null {
     asString(raw?.participants?.[0]?.nickname) ??
     asString(raw?.otherNickname) ??
     asString(raw?.peerNickname) ??
+    deepFindNickname(raw) ??
     "Unknown";
 
   const presence =

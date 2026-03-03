@@ -51,7 +51,7 @@ export default function NotificationsPage() {
     return () => clearInterval(timer);
   }, []);
 
-  async function onAccept(id: string) {
+  async function onAccept(id: string, peerNickname: string) {
     setActingId(id);
     try {
       const token = getToken();
@@ -61,6 +61,16 @@ export default function NotificationsPage() {
       await load();
 
       if (res?.conversationId) {
+        // Save the peer's name so the chat page can display it immediately
+        // (before any messages arrive from the other person).
+        // Only store if we actually have a real name (not the fallback "Unknown").
+        if (peerNickname && peerNickname !== "Unknown") {
+          try {
+            const peers = JSON.parse(localStorage.getItem("peer_names") || "{}");
+            peers[res.conversationId] = peerNickname;
+            localStorage.setItem("peer_names", JSON.stringify(peers));
+          } catch {}
+        }
         router.push(`/messages/${res.conversationId}`);
         return;
       }
@@ -143,7 +153,7 @@ export default function NotificationsPage() {
                     key={`${n.id}-${i}`}
                     item={n}
                     acting={actingId === n.id}
-                    onAccept={() => onAccept(n.id)}
+                    onAccept={() => onAccept(n.id, n.fromUser.nickname)}
                     onDecline={() => onDecline(n.id)}
                   />
                 ))

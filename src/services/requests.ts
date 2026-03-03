@@ -107,9 +107,31 @@ function normalizeChatRequests(raw: unknown[]): ChatRequest[] {
   return (Array.isArray(raw) ? raw : []).map((item, index) => {
     const rec = (item ?? {}) as Record<string, unknown>;
 
-    const fromUserRaw = (rec.fromUser ?? rec.from ?? rec.user ?? {}) as Record<string, unknown>;
-    const fromUserId = asString(fromUserRaw.id) || `u-${index}`;
-    const fromUserNickname = asString(fromUserRaw.nickname) || asString(fromUserRaw.name) || "unknown";
+    if (process.env.NODE_ENV !== "production") {
+      console.debug("[normalizeChatRequests] item:", JSON.stringify(rec));
+    }
+
+    // The backend may nest sender info under various keys
+    const fromUserRaw = (
+      rec.fromUser ?? rec.from ?? rec.sender ?? rec.requester ??
+      rec.fromSession ?? rec.session ?? rec.user ?? {}
+    ) as Record<string, unknown>;
+
+    const fromUserId = asString(fromUserRaw.id) || asString(fromUserRaw.userId) ||
+      asString(fromUserRaw.sessionId) || asString(fromUserRaw._id) || `u-${index}`;
+
+    const fromUserNickname =
+      asString(fromUserRaw.nickname) ||
+      asString(fromUserRaw.name) ||
+      asString(fromUserRaw.username) ||
+      asString(fromUserRaw.displayName) ||
+      // also try top-level fields
+      asString(rec.fromNickname) ||
+      asString(rec.senderNickname) ||
+      asString(rec.nickname) ||
+      // last resort: recursively search the entire object
+      deepFindNickname(rec) ||
+      "Unknown";
 
     const createdAt =
       asString(rec.createdAt) || asString(rec.created_at) || new Date(0).toISOString();
@@ -140,6 +162,28 @@ function normalizeChatRequests(raw: unknown[]): ChatRequest[] {
 
 function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
+}
+
+/**
+ * Recursively searches an object for any key that looks like a display name.
+ * Used as a last-resort fallback when the backend uses unexpected field names.
+ */
+function deepFindNickname(obj: unknown, depth = 0): string | null {
+  if (depth > 4 || !obj || typeof obj !== "object") return null;
+  const NAME_KEYS = ["nickname", "name", "username", "displayName", "display_name", "nick"];
+  for (const key of NAME_KEYS) {
+    const val = (obj as Record<string, unknown>)[key];
+    if (typeof val === "string" && val.trim() && val.toLowerCase() !== "unknown") {
+      return val.trim();
+    }
+  }
+  for (const val of Object.values(obj as Record<string, unknown>)) {
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      const found = deepFindNickname(val, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 // ─── Accept ───────────────────────────────────────────────────────────────────
