@@ -81,9 +81,12 @@ export async function getConversationMessages(conversationId: string, token: str
 }
 
 export async function sendMessage(conversationId: string, text: string, token: string) {
+    const normalizedText = text.trim();
+    if (!normalizedText) throw new Error("Mesaj boÅŸ ola bilmÉ™z.");
+
     const res = await apiFetch<unknown>(`/conversations/${conversationId}/messages`, {
         method: "POST",
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ content: normalizedText, text: normalizedText, message: normalizedText }),
         ...auth(token),
     });
     if (!res) throw new Error("Mesaj göndərilə bilmədi.");

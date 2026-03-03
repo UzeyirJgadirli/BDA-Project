@@ -3,19 +3,24 @@ export const TOKEN_KEY = "token";
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
 
-  const raw = localStorage.getItem("userSession");
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed?.token) return parsed.token as string;
-    } catch {}
+  try {
+    const raw = localStorage.getItem("userSession");
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed?.token) return parsed.token as string;
+      } catch {}
+    }
+
+    const t = localStorage.getItem("token");
+    if (t) return t;
+
+    const bda = localStorage.getItem("bda_token");
+    if (bda && !bda.startsWith("mock-token-")) return bda;
+  } catch {
+    // localStorage can be blocked (private mode, iframe policies, iOS Safari)
+    return null;
   }
-
-  const t = localStorage.getItem("token");
-  if (t) return t;
-
-  const bda = localStorage.getItem("bda_token");
-  if (bda && !bda.startsWith("mock-token-")) return bda;
 
   return null;
 }

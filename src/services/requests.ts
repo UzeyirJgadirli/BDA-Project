@@ -96,10 +96,50 @@ export async function sendChatRequest(
 
 export async function getChatRequests(token?: string): Promise<ChatRequest[]> {
   if (USE_MOCK) return mockRequests;
-  return apiFetchWithAuthFallback<ChatRequest[]>("/requests/incoming", {
+  const raw = await apiFetchWithAuthFallback<unknown[]>("/requests/incoming", {
     method: "GET",
     token,
   });
+  return normalizeChatRequests(raw);
+}
+
+function normalizeChatRequests(raw: unknown[]): ChatRequest[] {
+  return (Array.isArray(raw) ? raw : []).map((item, index) => {
+    const rec = (item ?? {}) as Record<string, unknown>;
+
+    const fromUserRaw = (rec.fromUser ?? rec.from ?? rec.user ?? {}) as Record<string, unknown>;
+    const fromUserId = asString(fromUserRaw.id) || `u-${index}`;
+    const fromUserNickname = asString(fromUserRaw.nickname) || asString(fromUserRaw.name) || "unknown";
+
+    const createdAt =
+      asString(rec.createdAt) || asString(rec.created_at) || new Date(0).toISOString();
+
+    const statusRaw = asString(rec.status).toLowerCase();
+    const status: ChatRequestStatus =
+      statusRaw === "accepted" || statusRaw === "declined" ? statusRaw : "pending";
+
+    const id =
+      asString(rec.id) ||
+      asString(rec.requestId) ||
+      asString(rec.request_id) ||
+      `${fromUserId}-${createdAt}-${index}`;
+
+    return {
+      id,
+      createdAt,
+      status,
+      fromUser: {
+        id: fromUserId,
+        nickname: fromUserNickname,
+        deskNo: asString(fromUserRaw.deskNo) || asString(fromUserRaw.desk_no),
+        lastActiveAt: asString(fromUserRaw.lastActiveAt) || asString(fromUserRaw.last_active_at),
+      },
+    };
+  });
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 // ─── Accept ───────────────────────────────────────────────────────────────────

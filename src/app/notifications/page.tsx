@@ -138,9 +138,9 @@ export default function NotificationsPage() {
               ) : items.length === 0 ? (
                 <div className="text-white/60 text-center">Hec bir bildiris yoxdur.</div>
               ) : (
-                items.map((n) => (
+                items.map((n, i) => (
                   <NotificationCard
-                    key={n.id}
+                    key={`${n.id}-${i}`}
                     item={n}
                     acting={actingId === n.id}
                     onAccept={() => onAccept(n.id)}

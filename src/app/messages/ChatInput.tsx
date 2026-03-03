@@ -29,7 +29,12 @@ export default function ChatInput({
     if (!t || disabled) return;
     setText("");
     setOpenEmoji(false);
-    await onSend(t);
+    try {
+      await onSend(t);
+    } catch {
+      // onSend handles its own errors internally; this catches any unexpected throw
+      // so it never becomes an unhandled promise rejection that crashes the page
+    }
   }
 
   function addEmoji(e: string) {

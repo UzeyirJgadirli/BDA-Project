@@ -267,13 +267,15 @@ export async function sendMessage(
   payload: SendMessagePayload,
   token?: string
 ): Promise<Message> {
+  const normalizedText = payload.text.trim();
+
   if (USE_MOCK) {
     const msg: Message = {
       id: `mock-${Math.random().toString(16).slice(2)}`,
       conversationId: payload.conversationId,
       senderId: "me",
       senderName: "Me",
-      text: payload.text,
+      text: normalizedText,
       createdAt: new Date().toISOString(),
     };
     mockMessages[payload.conversationId] = [
@@ -290,19 +292,36 @@ export async function sendMessage(
   ) {
     throw new Error("Invalid conversation id.");
   }
+  if (!normalizedText) {
+    throw new Error("Message cannot be empty.");
+  }
 
   const data = await apiFetch<unknown>(
     `/conversations/${payload.conversationId}/messages`,
     {
       method: "POST",
-      body: JSON.stringify({ text: payload.text }),
+      body: JSON.stringify({
+        content: normalizedText,
+        text: normalizedText,
+        message: normalizedText,
+      }),
       token,
     }
   );
 
   const normalized = normalizeMessage(data as any, payload.conversationId);
+
+  // Backend returned 204, empty body, or a non-standard shape — synthesize a
+  // local message from the request payload so the optimistic bubble can be
+  // confirmed without crashing. The WebSocket will deliver the real object.
   if (!normalized) {
-    throw new Error("Invalid message response from server.");
+    return {
+      id: `sent-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      conversationId: payload.conversationId,
+      senderId: "me",
+      text: payload.text,
+      createdAt: new Date().toISOString(),
+    };
   }
 
   return normalized;
