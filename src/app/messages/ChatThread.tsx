@@ -39,7 +39,7 @@ export default function ChatThread({
   return (
     <div className="flex-1 overflow-y-auto px-4 pt-4 pb-2 space-y-3">
       {messages.map((m) => (
-        <ChatMessageBubble key={m.id} message={m} isMine={m.senderId === meId} />
+        <ChatMessageBubble key={m.id} message={m} isMine={String(m.senderId) === String(meId)} />
       ))}
 
       {someoneTyping && <TypingBubble />}

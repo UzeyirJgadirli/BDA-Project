@@ -41,7 +41,8 @@ export default function ChatPage() {
 
   return (
     <div className="fixed inset-0 bg-[#0b0b0d] text-white flex flex-col">
-      <ChatHeader title={headerTitle} presence={headerPresence} wsConnected={connected} />
+      {/* connected=null means WS never tried yet – don't show reconnecting badge */}
+      <ChatHeader title={headerTitle} presence={headerPresence} wsConnected={connected ?? undefined} />
 
       <div className="flex-1 overflow-hidden flex flex-col">
         {loading ? (

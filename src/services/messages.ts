@@ -43,11 +43,30 @@ function normalizeConversation(raw: any): Conversation | null {
     asString(raw?.name) ??
     asString(raw?.nickname) ??
     asString(raw?.otherUser?.nickname) ??
+    asString(raw?.otherUser?.name) ??
     asString(raw?.peer?.nickname) ??
+    asString(raw?.peer?.name) ??
+    asString(raw?.partner?.nickname) ??
+    asString(raw?.partner?.name) ??
+    asString(raw?.user?.nickname) ??
+    asString(raw?.receiver?.nickname) ??
+    asString(raw?.participants?.[0]?.nickname) ??
+    asString(raw?.otherNickname) ??
+    asString(raw?.peerNickname) ??
     "Unknown";
 
   const presence =
-    raw?.presence === "online" || raw?.online === true ? "online" : "offline";
+    raw?.presence === "online" ||
+    raw?.online === true ||
+    raw?.isOnline === true ||
+    raw?.otherUser?.online === true ||
+    raw?.otherUser?.presence === "online" ||
+    raw?.peer?.online === true ||
+    raw?.peer?.presence === "online" ||
+    raw?.partner?.online === true ||
+    raw?.status === "online"
+      ? "online"
+      : "offline";
 
   const lastMessage =
     asString(raw?.lastMessage) ??

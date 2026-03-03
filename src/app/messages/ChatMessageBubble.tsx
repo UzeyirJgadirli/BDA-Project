@@ -31,7 +31,7 @@ export default function ChatMessageBubble({
           isMine
             ? isFailed
               ? "bg-red-500/80 text-white rounded-br-md"
-              : "bg-[#2fd36f] text-black rounded-br-md"
+              : "bg-yellow-400 text-black rounded-br-md"
             : "bg-white/10 text-white rounded-bl-md",
           isSending ? "opacity-60" : "",
         ].join(" ")}

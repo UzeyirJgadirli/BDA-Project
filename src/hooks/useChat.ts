@@ -17,7 +17,7 @@ export function useChat(conversationId: string) {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [connected, setConnected] = useState<boolean | null>(null);
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -266,6 +266,7 @@ export function useChat(conversationId: string) {
     loading,
     sending,
     error,
+    /** null = WS never attempted yet, true = connected, false = reconnecting */
     connected,
     typingUsers,
     onSend,
