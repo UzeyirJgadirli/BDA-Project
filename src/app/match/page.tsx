@@ -1,6 +1,6 @@
 "use client";
 
-import { getIncomingCount, getOnlineUsers } from "@/services";
+import { getIncomingCount, getOnlineUsers, type OnlineUser } from "@/services";
 import { Bell, ChevronLeft } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -14,15 +14,8 @@ export default function Match() {
         user?: {
             venueId?: string;
             nickname?: string;
+            sessionId?: string;
         };
-    }
-
-    interface User {
-        userId: number;
-        nickname: string;
-        tableNo: number;
-        online: boolean;
-        instagram: string;
     }
 
     const [userSession, setUserSession] = useState<UserSession | null>(null);
@@ -45,7 +38,7 @@ export default function Match() {
         }
     }, []);
 
-    const [users, setUsers] = useState<User[]>([]);
+    const [users, setUsers] = useState<OnlineUser[]>([]);
 
     const [reloadLoading, setReloadLoading] = useState(false);
     const [reloadCooldown, setReloadCooldown] = useState(false);
@@ -63,13 +56,15 @@ export default function Match() {
 
             const res = await getOnlineUsers(userSession.user.venueId, userSession.token);
 
-            const users = Array.isArray(res) ? res : [];
+            // Filter out self from the list
+            const mySessionId = userSession.user?.sessionId;
+            const filtered = mySessionId ? res.filter((u) => u.sessionId !== mySessionId) : res;
 
-            console.log("Online Users:", users);
-            setUsers(users);
+            console.log("Online Users:", filtered);
+            setUsers(filtered);
         } catch (error) {
             console.error(error);
-            setUsers([]); // optional: clear list on error
+            setUsers([]);
         } finally {
             setReloadLoading(false);
         }
@@ -79,10 +74,10 @@ export default function Match() {
         fetchUsers();
     }, [userSession?.token, userSession?.user?.venueId]);
 
-    const [selectedUser, setSelectedUser] = useState<User | null>(null);
+    const [selectedUser, setSelectedUser] = useState<OnlineUser | null>(null);
 
-    function handleUserSelect(user: User) {
-        if (selectedUser?.userId !== user.userId) {
+    function handleUserSelect(user: OnlineUser) {
+        if (selectedUser?.sessionId !== user.sessionId) {
             setSelectedUser(user);
         }
     }
@@ -98,7 +93,7 @@ export default function Match() {
 
             setMatchRequestLoading(true);
 
-            router.push(`/matching/${selectedUser.userId}`);
+            router.push(`/matching/${selectedUser.sessionId}`);
         } catch (error) {
             console.error(error);
             setMatchRequestLoading(false);
@@ -125,9 +120,6 @@ export default function Match() {
         };
 
         fetchNotificationCount();
-        // Poll every 10s to keep badge fresh
-        const timer = setInterval(fetchNotificationCount, 10_000);
-        return () => clearInterval(timer);
     }, [userSession?.token]);
 
     return (
@@ -187,10 +179,10 @@ export default function Match() {
                     <div className="max-h-110 overflow-y-scroll flex flex-col gap-8 p-4">
                         {users.map((user) => (
                             <div
-                                key={user.userId}
+                                key={user.sessionId}
                                 onClick={() => handleUserSelect(user)}
                                 className={`
-                                ${selectedUser?.userId === user.userId ? "outline-emerald-500 outline-4" : ""}
+                                ${selectedUser?.sessionId === user.sessionId ? "outline-emerald-500 outline-4" : ""}
                                 cursor-pointer bg-white relative px-3 py-4 rounded-lg text-black w-full sm:min-w-110 flex justify-between items-center
                             `}
                             >

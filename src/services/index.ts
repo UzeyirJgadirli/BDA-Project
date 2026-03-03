@@ -8,13 +8,50 @@ const auth = (token: string) => ({ token });
 
 // ─── Online users ─────────────────────────────────────────────────────────────
 
-export async function getOnlineUsers(venueId: string, token: string) {
+export interface OnlineUser {
+    sessionId: string;
+    nickname: string;
+    tableNo: number | string;
+    gender?: string;
+    bio?: string;
+    instagram?: string;
+    online?: boolean;
+}
+
+export async function getOnlineUsers(venueId: string, token: string): Promise<OnlineUser[]> {
     const data = await apiFetch<unknown>(`/venue/${venueId}/online-users`, auth(token));
     if (!data) throw new Error("Online siyahısı yüklənmədi.");
-    return data;
+
+    const list = Array.isArray(data)
+        ? data
+        : Array.isArray((data as any)?.items)
+          ? (data as any).items
+          : Array.isArray((data as any)?.data)
+            ? (data as any).data
+            : Array.isArray((data as any)?.users)
+              ? (data as any).users
+              : [];
+
+    return list.map((item: any) => ({
+        sessionId: item.sessionId ?? item.id ?? item.userId ?? item._id ?? item.uuid ?? "",
+        nickname: item.nickname ?? item.name ?? item.username ?? item.displayName ?? "Unknown",
+        tableNo: item.tableNo ?? item.table_no ?? item.deskNo ?? item.table ?? "",
+        gender: item.gender,
+        bio: item.bio,
+        instagram: item.instagram,
+        online: item.online,
+    }));
 }
 
 // ─── Sessions ─────────────────────────────────────────────────────────────────
+
+export interface StartSessionResponse {
+    token: string;
+    venueId: string;
+    tableNo: number;
+    sessionId?: string;
+    [key: string]: unknown;
+}
 
 export async function startSession(data: {
     nickname: string;
@@ -25,7 +62,7 @@ export async function startSession(data: {
     tableSlug: string;
     termsAccepted: boolean;
 }) {
-    const res = await apiFetch<{ token: string; user: Record<string, unknown> }>("/sessions/start", {
+    const res = await apiFetch<StartSessionResponse>("/sessions/start", {
         method: "POST",
         body: JSON.stringify(data),
     });

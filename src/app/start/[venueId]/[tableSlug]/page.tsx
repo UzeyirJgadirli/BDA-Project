@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Gender } from "@/services/auth";
-import { startSession, resolveTable, type ResolvedTable } from "@/services";
+import { startSession, resolveTable, type ResolvedTable, type StartSessionResponse } from "@/services";
 
 type Errors = Partial<{
     nickname: string;
@@ -126,16 +126,18 @@ export default function LoginPage() {
                 JSON.stringify({
                     token: response.token,
                     user: {
-                        // Merge backend-returned user fields first (includes id, venueId, etc.)
-                        ...(response.user ?? {}),
-                        // Then overlay what we know from the form + resolved table data
+                        // Spread any extra fields the backend returned
+                        ...(typeof response === "object" ? response : {}),
+                        // Session ID from backend (could be sessionId, id, etc.)
+                        sessionId: response.sessionId ?? (response as any).id ?? undefined,
+                        // Form + resolved table data
                         nickname: normalized.nickname,
                         gender: gender!.toUpperCase(),
                         bio: normalized.bio,
                         instagram: normalized.instagram ? normalized.instagram : undefined,
                         tableSlug,
-                        venueId: tableData?.venueId ?? venueId,
-                        tableNo: tableData?.tableNo,
+                        venueId: response.venueId ?? tableData?.venueId ?? venueId,
+                        tableNo: response.tableNo ?? tableData?.tableNo,
                         tableId: tableData?.tableId,
                         acceptedRules,
                     },
