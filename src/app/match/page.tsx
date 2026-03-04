@@ -160,6 +160,22 @@ export default function Match() {
         };
 
         fetchNotificationCount();
+
+        // Refresh count when user navigates back to this page
+        const onVisibilityChange = () => {
+            if (document.visibilityState === "visible") {
+                fetchNotificationCount();
+            }
+        };
+        const onFocus = () => fetchNotificationCount();
+
+        document.addEventListener("visibilitychange", onVisibilityChange);
+        window.addEventListener("focus", onFocus);
+
+        return () => {
+            document.removeEventListener("visibilitychange", onVisibilityChange);
+            window.removeEventListener("focus", onFocus);
+        };
     }, [userSession?.token]);
 
     return (

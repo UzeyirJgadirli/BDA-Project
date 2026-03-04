@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { sendMatchRequest } from "@/services";
 
@@ -25,7 +25,13 @@ export default function Connecting() {
       ? JSON.parse(localStorage.getItem("userSession") || "{}")
       : {};
 
+    // Guard against React Strict Mode (or re-renders) firing the effect twice
+    const sentRef = useRef(false);
+
     useEffect(() => {
+        if (sentRef.current) return;
+        sentRef.current = true;
+
         (async () => {
             try {
                 if (!params.userId) {

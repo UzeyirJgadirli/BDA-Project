@@ -36,7 +36,18 @@ export default function NotificationsPage() {
       }
 
       const data = await getChatRequests(token);
-      setItems(data.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));
+
+      // Deduplicate: if the same sender has multiple pending requests,
+      // keep only the most recent one to avoid showing duplicates.
+      const seen = new Map<string, ChatRequest>();
+      const sorted = data.slice().sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+      for (const req of sorted) {
+        const dedupeKey = `${req.fromUser.id}-${req.status}`;
+        if (!seen.has(dedupeKey)) {
+          seen.set(dedupeKey, req);
+        }
+      }
+      setItems(Array.from(seen.values()));
     } catch (e: any) {
       setErr(e?.message || "Bildirisler yuklenmedi.");
     } finally {
