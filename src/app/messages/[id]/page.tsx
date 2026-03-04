@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useChat } from "@/hooks/useChat";
 import { getConversations } from "@/services/messages";
+import { getOnlineUsers } from "@/services/index";
 import { getToken } from "@/lib/token";
 import ChatHeader from "../ChatHeader";
 import ChatReminder from "../ChatReminder";
@@ -15,7 +16,7 @@ export default function ChatPage() {
     const params = useParams();
     const id = String(params.id);
 
-    const { messages, loading, sending, error, onSend, bottomRef, meId, peerName, peerId: chatPeerId } = useChat(id);
+    const { messages, loading, sending, error, onSend, bottomRef, meId, peerName, peerId: chatPeerId, peerOnline, setPeerOnline, connected } = useChat(id);
 
     // Fetch conversation list to get title/presence
     const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -34,6 +35,53 @@ export default function ChatPage() {
         }
         fetchTitle();
     }, [id]);
+
+    // ─── REST-based presence polling using online-users endpoint ──────────────
+    const presenceTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+    // Resolve the effective peerId (from useChat messages OR from conversation metadata)
+    const effectivePeerId = chatPeerId ?? conversation?.peerId ?? null;
+
+    const pollPresence = useCallback(async () => {
+        try {
+            const token = getToken();
+            if (!token || !effectivePeerId) return;
+
+            // Read venueId from localStorage
+            let venueId = "";
+            try {
+                const raw = localStorage.getItem("userSession");
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    venueId = parsed?.user?.venueId ?? parsed?.venueId ?? "";
+                }
+            } catch {}
+            if (!venueId) return;
+
+            const onlineUsers = await getOnlineUsers(venueId, token);
+            const isOnline = onlineUsers.some(
+                (u) => u.sessionId === effectivePeerId || u.userId === effectivePeerId
+            );
+            setPeerOnline(isOnline);
+        } catch {
+            // non-critical
+        }
+    }, [effectivePeerId, setPeerOnline]);
+
+    useEffect(() => {
+        if (presenceTimer.current) clearInterval(presenceTimer.current);
+
+        // Poll immediately, then every 5 seconds
+        pollPresence();
+        presenceTimer.current = setInterval(pollPresence, 5_000);
+
+        return () => {
+            if (presenceTimer.current) {
+                clearInterval(presenceTimer.current);
+                presenceTimer.current = null;
+            }
+        };
+    }, [pollPresence]);
 
     // Name saved at accept-time in notifications page — most reliable before any messages arrive
     const [savedPeerName, setSavedPeerName] = useState<string | null>(null);
@@ -62,12 +110,12 @@ export default function ChatPage() {
         savedPeerName ??
         (conversation?.title !== "Unknown" ? conversation?.title : null) ??
         "Söhbət";
-    const headerPresence: "online" | "offline" = conversation?.presence ?? "offline";
+    const headerPresence: "online" | "offline" = peerOnline ? "online" : "offline";
     const headerPeerId = chatPeerId ?? conversation?.peerId ?? null;
 
     return (
         <div className="fixed inset-0 bg-[#0b0b0d] text-white flex flex-col">
-            <ChatHeader title={headerTitle} presence={headerPresence} wsConnected={undefined} peerId={headerPeerId} />
+            <ChatHeader title={headerTitle} presence={headerPresence} wsConnected={connected ?? undefined} peerId={headerPeerId} />
 
             <div className="flex-1 overflow-hidden flex flex-col">
                 {loading ? (

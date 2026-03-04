@@ -21,7 +21,9 @@
 
 type Listener = (data: unknown) => void;
 
-const RECONNECT_DELAY_MS = 3_000;
+const RECONNECT_BASE_DELAY_MS = 2_000;
+const RECONNECT_MAX_DELAY_MS = 30_000;
+const MAX_RECONNECT_ATTEMPTS = 8;
 const PING_INTERVAL_MS = 25_000;
 
 class SocketManager {
@@ -31,6 +33,7 @@ class SocketManager {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private explicitlyClosed = false;
   private token: string | null = null;
+  private reconnectAttempts = 0;
 
   // ─── Public API ─────────────────────────────────────────────────────────────
 
@@ -83,6 +86,8 @@ class SocketManager {
     }
 
     this.ws.onopen = () => {
+      // Reset backoff on successful connection
+      this.reconnectAttempts = 0;
       // Send auth frame first
       if (this.token) {
         this.send({ type: "auth", token: this.token });
@@ -148,10 +153,25 @@ class SocketManager {
 
   private _scheduleReconnect(): void {
     if (this.reconnectTimer !== null) return;
+    if (this.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn(`[WS] Max reconnect attempts (${MAX_RECONNECT_ATTEMPTS}) reached. Giving up.`);
+      }
+      this._emit("_disconnected", null);
+      return;
+    }
+    const delay = Math.min(
+      RECONNECT_BASE_DELAY_MS * Math.pow(2, this.reconnectAttempts),
+      RECONNECT_MAX_DELAY_MS,
+    );
+    this.reconnectAttempts++;
+    if (process.env.NODE_ENV !== "production") {
+      console.debug(`[WS] Reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`);
+    }
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this._open();
-    }, RECONNECT_DELAY_MS);
+    }, delay);
   }
 
   private _clearReconnect(): void {

@@ -25,7 +25,7 @@ export function useChat(conversationId: string) {
   const [peerName, setPeerName] = useState<string | null>(null);
   /** Session / user ID of the other person, derived from their messages' senderId. */
   const [peerId, setPeerId] = useState<string | null>(null);
-  /** Online status of the other person, tracked via WS presence events. */
+  /** Online status of the other person, tracked via WS presence events or set externally. */
   const [peerOnline, setPeerOnline] = useState<boolean>(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -207,16 +207,27 @@ export function useChat(conversationId: string) {
       const convId =
         raw?.conversationId ?? raw?.conversation_id ?? raw?.chatId ?? "";
       if (convId && convId !== conversationId) return;
+
+      // Ignore presence events about ourselves
+      const eventUserId = String(raw?.userId ?? raw?.user_id ?? raw?.senderId ?? raw?.sender_id ?? "");
+      if (eventUserId && eventUserId === String(meId)) return;
+
+      const eventType: string = raw?.type ?? raw?.event ?? raw?.action ?? "";
+
       const isOnline =
         raw?.status === "online" ||
         raw?.online === true ||
         raw?.presence === "online" ||
-        raw?.isOnline === true;
+        raw?.isOnline === true ||
+        eventType === "user_joined" ||
+        eventType === "user_online";
       const isOffline =
         raw?.status === "offline" ||
         raw?.online === false ||
         raw?.presence === "offline" ||
-        raw?.isOnline === false;
+        raw?.isOnline === false ||
+        eventType === "user_left" ||
+        eventType === "user_offline";
       if (isOnline) setPeerOnline(true);
       else if (isOffline) setPeerOnline(false);
     }
@@ -248,6 +259,10 @@ export function useChat(conversationId: string) {
     socket.on("chat_message", onNewMessage);
     socket.on("typing", onTyping);
     socket.on("presence", onPresence);
+    socket.on("user_joined", onPresence);
+    socket.on("user_left", onPresence);
+    socket.on("user_online", onPresence);
+    socket.on("user_offline", onPresence);
 
     // If socket was already open when this hook mounted, join immediately
     if (socket.connected) onConnected();
@@ -260,6 +275,10 @@ export function useChat(conversationId: string) {
       socket.off("chat_message", onNewMessage);
       socket.off("typing", onTyping);
       socket.off("presence", onPresence);
+      socket.off("user_joined", onPresence);
+      socket.off("user_left", onPresence);
+      socket.off("user_online", onPresence);
+      socket.off("user_offline", onPresence);
       socket.send({ type: "leave", conversationId });
     };
   }, [conversationId, meId, load, upsertMessage]);
@@ -368,7 +387,9 @@ export function useChat(conversationId: string) {
     peerName,
     /** Session / user ID of the other person. */
     peerId,
-    /** Whether the other person is currently online (from WS presence). */
+    /** Whether the other person is currently online (from WS presence or externally set). */
     peerOnline,
+    /** Allow external code (e.g. chat page) to update peer online status. */
+    setPeerOnline,
   };
 }
