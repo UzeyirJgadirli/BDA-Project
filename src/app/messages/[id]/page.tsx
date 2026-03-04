@@ -16,7 +16,7 @@ export default function ChatPage() {
     const params = useParams();
     const id = String(params.id);
 
-    const { messages, loading, sending, error, onSend, bottomRef, meId, peerName, peerId: chatPeerId, peerOnline, setPeerOnline, connected } = useChat(id);
+    const { messages, loading, sending, error, onSend, bottomRef, meId, peerName, peerId: chatPeerId, peerOnline, setPeerOnline, connected, mySentCount, limitReached, showWarning, remainingMessages } = useChat(id);
 
     // Fetch conversation list to get title/presence
     const [conversation, setConversation] = useState<Conversation | null>(null);
@@ -113,21 +113,36 @@ export default function ChatPage() {
     const headerPresence: "online" | "offline" = peerOnline ? "online" : "offline";
     const headerPeerId = chatPeerId ?? conversation?.peerId ?? null;
 
+    // Filter out internal limit-reached error so it doesn't show as raw text
+    const displayError = error && error !== "MESSAGE_LIMIT_REACHED" ? error : null;
+
     return (
         <div className="fixed inset-0 bg-[#0b0b0d] text-white flex flex-col">
             <ChatHeader title={headerTitle} presence={headerPresence} wsConnected={connected ?? undefined} peerId={headerPeerId} />
 
+            {/* Message limit notifications */}
+            {limitReached && (
+                <div className="mx-4 mt-2 rounded-xl bg-red-500/20 border border-red-500/40 px-4 py-3 text-sm text-red-300 text-center">
+                    ⚠️ You reached your limit. No more messaging is allowed in this conversation.
+                </div>
+            )}
+            {showWarning && !limitReached && (
+                <div className="mx-4 mt-2 rounded-xl bg-yellow-500/20 border border-yellow-500/40 px-4 py-3 text-sm text-yellow-300 text-center">
+                    ⚠️ You have already sent {mySentCount} messages. The remaining number of messages you are allowed to send is {remainingMessages}.
+                </div>
+            )}
+
             <div className="flex-1 overflow-hidden flex flex-col">
                 {loading ? (
                     <div className="flex-1 grid place-items-center text-white/70">Yüklənir...</div>
-                ) : error ? (
-                    <div className="flex-1 p-6 text-red-300">{error}</div>
+                ) : displayError ? (
+                    <div className="flex-1 p-6 text-red-300">{displayError}</div>
                 ) : (
                     <ChatThread messages={messages} meId={meId} bottomRef={bottomRef} />
                 )}
             </div>
 
-            <ChatInput onSend={onSend} disabled={sending} />
+            <ChatInput onSend={onSend} disabled={sending || limitReached} />
 
             <div className="bg-[#0b0b0d] border-t border-white/10 px-4 py-4 max-h-[30vh] overflow-y-auto">
                 <ChatReminder />

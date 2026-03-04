@@ -12,6 +12,11 @@ const POLL_INTERVAL_MS = 8_000;
 /** Debounce interval for emitting typing events (don't spam the server). */
 const TYPING_DEBOUNCE_MS = 2_000;
 
+/** Maximum messages a user can send per conversation. */
+const MESSAGE_LIMIT = 30;
+/** Show a warning after this many sent messages. */
+const MESSAGE_WARNING_THRESHOLD = 15;
+
 export function useChat(conversationId: string) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -365,11 +370,27 @@ export function useChat(conversationId: string) {
           m.id === optimistic.id ? { ...m, status: "failed" } : m,
         ),
       );
-      setError(e?.message || "Failed to send");
+      // Handle 409 message-limit error gracefully
+      const msg = e?.message || "";
+      if (msg.includes("409") || msg.toLowerCase().includes("message limit")) {
+        setError("MESSAGE_LIMIT_REACHED");
+      } else {
+        setError(msg || "Failed to send");
+      }
     } finally {
       setSending(false);
     }
   }
+
+  // ─── Message limit tracking ───────────────────────────────────────────────
+
+  const mySentCount = useMemo(
+    () => messages.filter((m) => String(m.senderId) === String(meId) && !m.id.startsWith("optimistic-")).length,
+    [messages, meId],
+  );
+  const limitReached = mySentCount >= MESSAGE_LIMIT || error === "MESSAGE_LIMIT_REACHED";
+  const showWarning = mySentCount >= MESSAGE_WARNING_THRESHOLD && mySentCount < MESSAGE_LIMIT;
+  const remainingMessages = Math.max(0, MESSAGE_LIMIT - mySentCount);
 
   return {
     messages,
@@ -391,5 +412,13 @@ export function useChat(conversationId: string) {
     peerOnline,
     /** Allow external code (e.g. chat page) to update peer online status. */
     setPeerOnline,
+    /** Number of messages the current user has sent in this conversation. */
+    mySentCount,
+    /** True when the user has reached the 30-message limit. */
+    limitReached,
+    /** True when the user should see a warning (sent >= 15 but < 30). */
+    showWarning,
+    /** How many messages the user can still send. */
+    remainingMessages,
   };
 }
