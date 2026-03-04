@@ -62,6 +62,25 @@ export default function Match() {
 
             console.log("Online Users:", filtered);
             setUsers(filtered);
+
+            // Cache ALL online users' profiles so the profile page has data
+            try {
+                const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
+                for (const u of filtered) {
+                    if (!u.sessionId) continue;
+                    const igRaw = u.instagram || "";
+                    // Only overwrite if we don't already have richer data
+                    if (!profiles[u.sessionId] || !profiles[u.sessionId].instagram) {
+                        profiles[u.sessionId] = {
+                            nickname: u.nickname || profiles[u.sessionId]?.nickname || "",
+                            instagram: igRaw.replace(/^@/, ""),
+                            tableNo: u.tableNo || profiles[u.sessionId]?.tableNo || "",
+                            bio: u.bio || profiles[u.sessionId]?.bio || "",
+                        };
+                    }
+                }
+                localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
+            } catch {}
         } catch (error) {
             console.error(error);
             setUsers([]);
@@ -99,6 +118,19 @@ export default function Match() {
                 const pending = JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
                 pending[selectedUser.sessionId] = selectedUser.nickname;
                 localStorage.setItem("pending_peer_names", JSON.stringify(pending));
+            } catch {}
+
+            // Save full profile info (including instagram) for the profile page
+            try {
+                const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
+                const igRaw = selectedUser.instagram || "";
+                profiles[selectedUser.sessionId] = {
+                    nickname: selectedUser.nickname,
+                    instagram: igRaw.replace(/^@/, ""),
+                    tableNo: selectedUser.tableNo || "",
+                    bio: selectedUser.bio || "",
+                };
+                localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
             } catch {}
 
             router.push(`/matching/${selectedUser.sessionId}`);

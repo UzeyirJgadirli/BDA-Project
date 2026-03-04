@@ -48,7 +48,7 @@ export default function NotificationsPage() {
     load();
   }, []);
 
-  async function onAccept(id: string, peerNickname: string) {
+  async function onAccept(id: string, peerNickname: string, peerUserId: string, peerInstagram?: string, peerBio?: string) {
     setActingId(id);
     try {
       const token = getToken();
@@ -68,6 +68,20 @@ export default function NotificationsPage() {
             localStorage.setItem("peer_names", JSON.stringify(peers));
           } catch {}
         }
+
+        // Save the peer's full profile info so their profile page works
+        if (peerUserId) {
+          try {
+            const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
+            profiles[peerUserId] = {
+              nickname: peerNickname || "",
+              instagram: (peerInstagram || "").replace(/^@/, ""),
+              bio: peerBio || "",
+            };
+            localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
+          } catch {}
+        }
+
         router.push(`/messages/${res.conversationId}`);
         return;
       }
@@ -150,7 +164,7 @@ export default function NotificationsPage() {
                     key={`${n.id}-${i}`}
                     item={n}
                     acting={actingId === n.id}
-                    onAccept={() => onAccept(n.id, n.fromUser.nickname)}
+                    onAccept={() => onAccept(n.id, n.fromUser.nickname, n.fromUser.id, n.fromUser.instagram, n.fromUser.bio)}
                     onDecline={() => onDecline(n.id)}
                   />
                 ))

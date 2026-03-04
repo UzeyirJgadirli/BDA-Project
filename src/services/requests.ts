@@ -5,6 +5,8 @@ export type OnlineUser = {
     nickname: string;
     deskNo?: string;
     lastActiveAt?: string;
+    instagram?: string;
+    bio?: string;
 };
 
 export type ChatRequestStatus = "pending" | "accepted" | "declined";
@@ -210,6 +212,21 @@ function normalizeChatRequests(raw: unknown[]): ChatRequest[] {
                 nickname: fromUserNickname,
                 deskNo: asString(fromUserRaw.deskNo) || asString(fromUserRaw.desk_no),
                 lastActiveAt: asString(fromUserRaw.lastActiveAt) || asString(fromUserRaw.last_active_at),
+                instagram:
+                    asString(fromUserRaw.instagram) ||
+                    asString(fromUserRaw.ig) ||
+                    asString(rec.instagram) ||
+                    asString(rec.senderInstagram) ||
+                    asString(rec.fromInstagram) ||
+                    "",
+                bio:
+                    asString(fromUserRaw.bio) ||
+                    asString(fromUserRaw.about) ||
+                    asString(fromUserRaw.description) ||
+                    asString(rec.bio) ||
+                    asString(rec.senderBio) ||
+                    asString(rec.fromBio) ||
+                    "",
             },
         };
     });

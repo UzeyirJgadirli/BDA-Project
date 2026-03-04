@@ -112,6 +112,31 @@ function normalizeConversation(raw: any): Conversation | null {
   // Extract peer's session/user ID
   const peerId = extractPeerId(raw);
 
+  // Cache peer's profile data (instagram, bio) so the profile page can use it
+  if (peerId && typeof window !== "undefined") {
+    try {
+      const peerSources = [raw?.otherUser, raw?.peer, raw?.partner, raw?.user, raw].filter(
+        (s) => s && typeof s === "object",
+      );
+      for (const src of peerSources) {
+        const ig = asString(src?.instagram) ?? asString(src?.ig) ?? null;
+        const bio = asString(src?.bio) ?? asString(src?.about) ?? null;
+        if (ig || bio) {
+          const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
+          const existing = profiles[peerId] || {};
+          profiles[peerId] = {
+            nickname: existing.nickname || title || "",
+            instagram: ig ? ig.replace(/^@/, "") : (existing.instagram || ""),
+            bio: bio || existing.bio || "",
+            tableNo: existing.tableNo || "",
+          };
+          localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
+          break;
+        }
+      }
+    } catch {}
+  }
+
   return {
     id,
     title,

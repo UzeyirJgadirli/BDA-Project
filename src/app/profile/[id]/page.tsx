@@ -4,62 +4,19 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
-import { apiFetch } from "@/lib/api";
-import { getToken, getMyUserId } from "@/lib/token";
+import { getToken } from "@/lib/token";
+import { getOnlineUsers, getUserProfile } from "@/services";
 
-/** Try several API paths to fetch a user / session profile. */
-async function fetchProfile(
-    userId: string,
-    token: string,
-): Promise<Record<string, unknown> | null> {
-    const paths = [
-        `/sessions/${userId}/user`,
-        `/sessions/${userId}/profile`,
-        `/sessions/${userId}`,
-        `/users/${userId}`,
-        `/user/${userId}`,
-        `/profiles/${userId}`,
-        `/public/users/${userId}`,
-    ];
-
-    for (const path of paths) {
-        try {
-            const raw = await apiFetch<unknown>(path, {
-                method: "GET",
-                token,
-                headers: {
-                    Authorization: `Bearer ${token}`,
-                    "X-Session-Token": token,
-                },
-            });
-            if (raw && typeof raw === "object") return raw as Record<string, unknown>;
-        } catch {
-            // Try next endpoint variant
-        }
-    }
-    return null;
+/** Strip leading @ from instagram handles for display. */
+function cleanIg(v: string): string {
+    return v.replace(/^@+/, "").trim();
 }
 
-function str(v: unknown): string {
-    if (typeof v === "string" && v.trim()) return v.trim();
-    if (typeof v === "number") return String(v);
-    return "";
-}
-
-/** Recursively search for a key in a nested object. */
-function deepFind(obj: unknown, keys: string[], depth = 0): string {
-    if (depth > 4 || !obj || typeof obj !== "object") return "";
-    for (const key of keys) {
-        const val = (obj as Record<string, unknown>)[key];
-        if (typeof val === "string" && val.trim()) return val.trim();
-    }
-    for (const val of Object.values(obj as Record<string, unknown>)) {
-        if (val && typeof val === "object" && !Array.isArray(val)) {
-            const found = deepFind(val, keys, depth + 1);
-            if (found) return found;
-        }
-    }
-    return "";
+interface ProfileData {
+    nickname: string;
+    instagram: string;
+    bio: string;
+    tableNo: string;
 }
 
 export default function ProfilePage() {
@@ -68,86 +25,166 @@ export default function ProfilePage() {
     const router = useRouter();
 
     const [loading, setLoading] = useState(true);
-    const [nickname, setNickname] = useState<string>("");
-    const [instagram, setInstagram] = useState<string>("");
-    const [bio, setBio] = useState<string>("");
-    const [tableNo, setTableNo] = useState<string>("");
+    const [profile, setProfile] = useState<ProfileData>({
+        nickname: "",
+        instagram: "",
+        bio: "",
+        tableNo: "",
+    });
+
+    /** Merge new data into profile. Non-empty incoming values always win. */
+    function mergeProfile(update: Partial<ProfileData>) {
+        setProfile((prev) => ({
+            nickname: update.nickname || prev.nickname || "",
+            instagram: (update.instagram ? cleanIg(update.instagram) : "") || prev.instagram || "",
+            bio: update.bio || prev.bio || "",
+            tableNo: update.tableNo || prev.tableNo || "",
+        }));
+    }
 
     useEffect(() => {
-        // 1) Try to resolve basic info from localStorage caches first
+        // ── Step 1: Read from localStorage caches (instant) ──
+        let cachedNickname = "";
+
+        // 1-self) Check if this is the current user's own profile
         try {
-            const peers = JSON.parse(localStorage.getItem("peer_names") || "{}");
-            // peer_names is keyed by conversationId, not userId — check values
-            for (const name of Object.values(peers)) {
-                if (typeof name === "string" && name !== "Unknown") {
-                    // We can't be 100% sure this is the right user, but set as fallback
-                    // The API call below will overwrite with accurate data
-                }
-            }
-            const pending = JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
-            if (pending[userId]) {
-                setNickname(pending[userId]);
+            const session = JSON.parse(localStorage.getItem("userSession") || "{}");
+            const myId = session?.user?.sessionId ?? session?.user?.userId ?? session?.sessionId ?? "";
+            if (myId && myId === userId && session?.user) {
+                const u = session.user;
+                mergeProfile({
+                    nickname: u.nickname || "",
+                    instagram: u.instagram || "",
+                    bio: u.bio || "",
+                    tableNo: u.tableNo ? String(u.tableNo) : "",
+                });
+                cachedNickname = u.nickname || "";
             }
         } catch {}
 
-        // 2) Fetch full profile from the API
-        async function load() {
-            try {
-                const token = getToken();
-                if (!token) {
-                    setLoading(false);
-                    return;
-                }
+        try {
+            const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
 
-                const data = await fetchProfile(userId, token);
-                if (!data) {
-                    setLoading(false);
-                    return;
-                }
-
-                const user = (data.user ?? data.session ?? data.profile ?? data) as Record<string, unknown>;
-
-                const resolvedNickname =
-                    str(user.nickname) ||
-                    str(user.name) ||
-                    str(user.username) ||
-                    str(user.displayName) ||
-                    str(user.display_name) ||
-                    deepFind(data, ["nickname", "name", "username", "displayName"]) ||
-                    "";
-
-                const resolvedInstagram =
-                    str(user.instagram) ||
-                    str(user.ig) ||
-                    str(user.instagramHandle) ||
-                    str(user.instagram_handle) ||
-                    deepFind(data, ["instagram", "ig", "instagramHandle"]) ||
-                    "";
-
-                const resolvedBio =
-                    str(user.bio) ||
-                    str(user.about) ||
-                    str(user.description) ||
-                    deepFind(data, ["bio", "about", "description"]) ||
-                    "";
-
-                const resolvedTable =
-                    str(user.tableNo) ||
-                    str(user.table_no) ||
-                    str(user.deskNo) ||
-                    str(user.table) ||
-                    deepFind(data, ["tableNo", "table_no", "deskNo", "table"]) ||
-                    "";
-
-                if (resolvedNickname) setNickname(resolvedNickname);
-                if (resolvedInstagram) setInstagram(resolvedInstagram);
-                if (resolvedBio) setBio(resolvedBio);
-                if (resolvedTable) setTableNo(resolvedTable);
-            } catch {
-                // Profile fetch failed — we'll show whatever we have
-            } finally {
-                setLoading(false);
+            // 1a) Direct ID lookup
+            if (profiles[userId]) {
+                const c = profiles[userId];
+                mergeProfile({
+                    nickname: c.nickname,
+                    instagram: c.instagram,
+                    bio: c.bio,
+                    tableNo: c.tableNo ? String(c.tableNo) : "",
+                });
+                cachedNickname = c.nickname || "";
             }
+
+            // 1b) If direct lookup found no instagram, scan ALL entries by nickname
+            // The profile page URL uses peerId (from message.senderId) which may differ
+            // from the sessionId used as key in pending_peer_profiles.
+            if (!profiles[userId]?.instagram) {
+                // First, resolve the nickname from pending_peer_names
+                const pendingNames = JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
+                const nameToFind = cachedNickname || pendingNames[userId] || "";
+
+                if (nameToFind) {
+                    for (const [key, val] of Object.entries(profiles)) {
+                        const p = val as any;
+                        if (p?.nickname === nameToFind && p?.instagram) {
+                            mergeProfile({ instagram: p.instagram, bio: p.bio, tableNo: p.tableNo ? String(p.tableNo) : "" });
+                            console.debug("[ProfilePage] found instagram via nickname fallback:", p.instagram);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            const pending = JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
+            if (pending[userId]) {
+                mergeProfile({ nickname: pending[userId] });
+                if (!cachedNickname) cachedNickname = pending[userId];
+            }
+        } catch {}
+
+        // ── Step 2: Fetch from APIs ──
+        async function load() {
+            const token = getToken();
+            if (!token) { setLoading(false); return; }
+
+            // 2a) Dedicated user profile endpoint (most reliable)
+            try {
+                const data = await getUserProfile(userId, token);
+                if (data) {
+                    mergeProfile({
+                        nickname: data.nickname || "",
+                        instagram: data.instagram ? cleanIg(data.instagram) : "",
+                        bio: data.bio || "",
+                    });
+                    // If we got what we need, skip further lookups
+                    if (data.nickname && data.instagram) {
+                        setLoading(false);
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.debug("[ProfilePage] /users/:id fetch failed, falling back:", e);
+            }
+
+            // 2b) Online users list — fallback
+            try {
+                let venueId = "";
+                try {
+                    const s = JSON.parse(localStorage.getItem("userSession") || "{}");
+                    venueId = s?.user?.venueId ?? s?.venueId ?? "";
+                } catch {}
+
+                if (venueId) {
+                    const onlineUsers = await getOnlineUsers(venueId, token);
+                    console.debug("[ProfilePage] online users:", JSON.stringify(onlineUsers));
+
+                    // Try matching by sessionId first
+                    let match = onlineUsers.find((u) => u.sessionId === userId);
+
+                    // Fallback: match by nickname if ID-based match fails
+                    if (!match && cachedNickname) {
+                        match = onlineUsers.find((u) => u.nickname === cachedNickname);
+                        if (match) {
+                            console.debug("[ProfilePage] matched via nickname fallback:", match.nickname);
+                        }
+                    }
+
+                    if (match) {
+                        console.debug("[ProfilePage] matched online user:", JSON.stringify(match));
+                        mergeProfile({
+                            nickname: match.nickname,
+                            instagram: match.instagram || "",
+                            bio: match.bio || "",
+                            tableNo: match.tableNo ? String(match.tableNo) : "",
+                        });
+
+                        // Also cache in pending_peer_profiles for future visits
+                        try {
+                            const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
+                            const ig = (match.instagram || "").replace(/^@/, "");
+                            if (ig) {
+                                profiles[userId] = {
+                                    nickname: match.nickname,
+                                    instagram: ig,
+                                    bio: match.bio || "",
+                                    tableNo: match.tableNo ? String(match.tableNo) : "",
+                                };
+                                // Also save under the online user's sessionId in case it differs
+                                if (match.sessionId && match.sessionId !== userId) {
+                                    profiles[match.sessionId] = profiles[userId];
+                                }
+                                localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
+                            }
+                        } catch {}
+                    }
+                }
+            } catch (e) {
+                console.debug("[ProfilePage] online-users fetch failed:", e);
+            }
+
+            setLoading(false);
         }
 
         load();
@@ -181,24 +218,39 @@ export default function ProfilePage() {
                                     />
                                 </div>
                             </div>
-                            <a
-                                href={`https://instagram.com/${instagram}`}
-                                target="_blank"
-                                className="font-semibold text-xl flex items-center gap-2"
-                            >
-                                <img
-                                    className="size-8"
-                                    src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Instagram_logo_2022.svg/960px-Instagram_logo_2022.svg.png"
-                                    alt="instagram"
-                                />
-                                Instagram: <span>@{instagram}</span>
-                            </a>
-                            <input
-                                type="text"
-                                className="bg-transparent outline-2 outline-white focus:outline-4 rounded-2xl px-5 py-3"
-                                value={nickname}
-                                disabled
-                            />
+                            {/* Nickname */}
+                            <div className="w-full rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
+                                <p className="text-xs text-white/40 mb-1">Ad</p>
+                                <p className="text-white text-lg font-semibold">{profile.nickname || "—"}</p>
+                            </div>
+
+                            {/* Instagram */}
+                            <div className="w-full rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
+                                <p className="text-xs text-white/40 mb-1">Instagram</p>
+                                {profile.instagram ? (
+                                    <a
+                                        href={`https://instagram.com/${profile.instagram}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center gap-2 text-lg font-semibold hover:underline"
+                                    >
+                                        <img
+                                            className="size-6"
+                                            src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Instagram_logo_2022.svg/960px-Instagram_logo_2022.svg.png"
+                                            alt="instagram"
+                                        />
+                                        <span>@{profile.instagram}</span>
+                                    </a>
+                                ) : (
+                                    <p className="text-white/50">Göstərilməyib</p>
+                                )}
+                            </div>
+
+                            {/* Bio */}
+                            <div className="w-full rounded-2xl border border-white/10 bg-white/5 px-5 py-4">
+                                <p className="text-xs text-white/40 mb-1">Bio</p>
+                                <p className="text-white/90 whitespace-pre-wrap">{profile.bio || "—"}</p>
+                            </div>
                         </>
                     )}
                 </div>
