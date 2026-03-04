@@ -107,15 +107,6 @@ export default function ChatInput({
           }}
         />
 
-        {/* Attach (still placeholder) */}
-        <button
-          className="h-10 w-10 rounded-xl bg-white/5 border border-white/10 grid place-items-center text-white/70 hover:bg-white/10"
-          type="button"
-          aria-label="Attach"
-        >
-          ✎
-        </button>
-
         {/* Send */}
         <button
           onClick={submit}
