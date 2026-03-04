@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
 import { getToken } from "@/lib/token";
-import { getOnlineUsers, getUserProfile } from "@/services";
+import { getUserProfile, getOnlineUsers } from "@/services";
 
 /** Strip leading @ from instagram handles for display. */
 function cleanIg(v: string): string {
@@ -109,47 +109,49 @@ export default function ProfilePage() {
             const token = getToken();
             if (!token) { setLoading(false); return; }
 
-            // 2a) Dedicated user profile endpoint (most reliable)
+            let venueId = "";
             try {
-                const data = await getUserProfile(userId, token);
-                if (data) {
+                const s = JSON.parse(localStorage.getItem("userSession") || "{}");
+                venueId = s?.user?.venueId ?? s?.venueId ?? "";
+            } catch {}
+
+            // 2a) Direct profile endpoint: /venue/{venueId}/sessions/{userId}/profile
+            if (venueId) {
+                try {
+                    const data = await getUserProfile(userId, venueId, token);
+                    console.debug("[ProfilePage] getUserProfile success:", data);
                     mergeProfile({
                         nickname: data.nickname || "",
-                        instagram: data.instagram ? cleanIg(data.instagram) : "",
+                        instagram: data.instagram || "",
                         bio: data.bio || "",
                     });
-                    // If we got what we need, skip further lookups
-                    if (data.nickname && data.instagram) {
-                        setLoading(false);
-                        return;
-                    }
+
+                    // Cache for future visits
+                    try {
+                        const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
+                        profiles[userId] = {
+                            nickname: data.nickname || "",
+                            instagram: (data.instagram || "").replace(/^@/, ""),
+                            bio: data.bio || "",
+                        };
+                        localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
+                    } catch {}
+
+                    setLoading(false);
+                    return;
+                } catch (e) {
+                    console.debug("[ProfilePage] getUserProfile failed, falling back to online-users:", e);
                 }
-            } catch (e) {
-                console.debug("[ProfilePage] /users/:id fetch failed, falling back:", e);
             }
 
-            // 2b) Online users list — fallback
-            try {
-                let venueId = "";
+            // 2b) Fallback: online users list
+            if (venueId) {
                 try {
-                    const s = JSON.parse(localStorage.getItem("userSession") || "{}");
-                    venueId = s?.user?.venueId ?? s?.venueId ?? "";
-                } catch {}
-
-                if (venueId) {
                     const onlineUsers = await getOnlineUsers(venueId, token);
-                    console.debug("[ProfilePage] online users:", JSON.stringify(onlineUsers));
 
-                    // Try matching by sessionId first
                     let match = onlineUsers.find((u) => u.sessionId === userId);
-
-                    // Fallback: match by nickname if ID-based match fails
-                    if (!match && cachedNickname) {
-                        match = onlineUsers.find((u) => u.nickname === cachedNickname);
-                        if (match) {
-                            console.debug("[ProfilePage] matched via nickname fallback:", match.nickname);
-                        }
-                    }
+                    if (!match) match = onlineUsers.find((u) => u.userId === userId);
+                    if (!match && cachedNickname) match = onlineUsers.find((u) => u.nickname === cachedNickname);
 
                     if (match) {
                         console.debug("[ProfilePage] matched online user:", JSON.stringify(match));
@@ -159,29 +161,10 @@ export default function ProfilePage() {
                             bio: match.bio || "",
                             tableNo: match.tableNo ? String(match.tableNo) : "",
                         });
-
-                        // Also cache in pending_peer_profiles for future visits
-                        try {
-                            const profiles = JSON.parse(localStorage.getItem("pending_peer_profiles") || "{}");
-                            const ig = (match.instagram || "").replace(/^@/, "");
-                            if (ig) {
-                                profiles[userId] = {
-                                    nickname: match.nickname,
-                                    instagram: ig,
-                                    bio: match.bio || "",
-                                    tableNo: match.tableNo ? String(match.tableNo) : "",
-                                };
-                                // Also save under the online user's sessionId in case it differs
-                                if (match.sessionId && match.sessionId !== userId) {
-                                    profiles[match.sessionId] = profiles[userId];
-                                }
-                                localStorage.setItem("pending_peer_profiles", JSON.stringify(profiles));
-                            }
-                        } catch {}
                     }
+                } catch (e) {
+                    console.debug("[ProfilePage] online-users fetch failed:", e);
                 }
-            } catch (e) {
-                console.debug("[ProfilePage] online-users fetch failed:", e);
             }
 
             setLoading(false);

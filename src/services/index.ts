@@ -10,6 +10,7 @@ const auth = (token: string) => ({ token });
 
 export interface OnlineUser {
     sessionId: string;
+    userId?: string;
     nickname: string;
     tableNo: number | string;
     gender?: string;
@@ -34,6 +35,7 @@ export async function getOnlineUsers(venueId: string, token: string): Promise<On
 
     return list.map((item: any) => ({
         sessionId: item.sessionId ?? item.id ?? item.userId ?? item._id ?? item.uuid ?? "",
+        userId: item.userId ?? item.user_id ?? item.id ?? "",
         nickname: item.nickname ?? item.name ?? item.username ?? item.displayName ?? "Unknown",
         tableNo: item.tableNo ?? item.table_no ?? item.deskNo ?? item.table ?? "",
         gender: item.gender,
@@ -140,68 +142,23 @@ export interface UserProfile {
     online: boolean;
 }
 
-/** Try multiple endpoints and unwrap nested response shapes to find user profile data. */
-export async function getUserProfile(userId: string, token: string): Promise<UserProfile> {
-    const endpoints = [
-        `/users/${userId}`,
-        `/sessions/${userId}`,
-        `/sessions/${userId}/profile`,
-        `/sessions/${userId}/user`,
-        `/user/${userId}`,
-        `/profiles/${userId}`,
-        `/public/users/${userId}`,
-    ];
+/**
+ * Fetch a user's public profile via the venue-scoped endpoint.
+ * Correct endpoint: GET /venue/{venueId}/sessions/{userId}/profile
+ */
+export async function getUserProfile(userId: string, venueId: string, token: string): Promise<UserProfile> {
+    const raw = await apiFetch<any>(`/venue/${venueId}/sessions/${userId}/profile`, auth(token));
+    if (!raw || typeof raw !== "object") throw new Error("İstifadəçi profili tapılmadı.");
 
-    let bestResult: UserProfile | null = null;
-    const triedUserIds = new Set<string>([userId]);
+    const obj = raw.user ?? raw.session ?? raw.profile ?? raw.data ?? raw;
 
-    for (const path of endpoints) {
-        try {
-            const raw = await apiFetch<any>(path, auth(token));
-            if (!raw || typeof raw !== "object") continue;
-
-            console.debug(`[getUserProfile] ${path} response:`, JSON.stringify(raw));
-
-            // The response may be flat or wrapped: { user: { ... } }, { data: { ... } }, etc.
-            const candidates = [
-                raw,
-                raw.user,
-                raw.session,
-                raw.profile,
-                raw.data,
-            ].filter((c) => c && typeof c === "object");
-
-            for (const obj of candidates) {
-                const nickname = obj.nickname || obj.name || obj.username || obj.displayName || "";
-                const instagram = (obj.instagram || obj.ig || obj.instagramHandle || "").replace(/^@+/, "").trim();
-                const bio = obj.bio || obj.about || obj.description || "";
-                const online = obj.online ?? false;
-                const uid = obj.userId || obj.id || obj.sessionId || userId;
-
-                if (nickname || instagram) {
-                    const result: UserProfile = { userId: uid, nickname, bio, instagram, online };
-                    // If we have all fields, return immediately
-                    if (nickname && instagram && bio) return result;
-                    // Otherwise keep the best partial result and continue looking
-                    if (!bestResult || (instagram && !bestResult.instagram) || (bio && !bestResult.bio)) {
-                        bestResult = result;
-                    }
-                }
-
-                // If we found a different userId, try fetching /users/{realUserId} too
-                const realUserId = obj.userId || obj.user_id;
-                if (realUserId && typeof realUserId === "string" && !triedUserIds.has(realUserId)) {
-                    triedUserIds.add(realUserId);
-                    endpoints.push(`/users/${realUserId}`);
-                }
-            }
-        } catch {
-            // try next endpoint
-        }
-    }
-
-    if (bestResult) return bestResult;
-    throw new Error("İstifadəçi profili tapılmadı.");
+    return {
+        userId: obj.userId || obj.id || obj.sessionId || userId,
+        nickname: obj.nickname || obj.name || obj.username || obj.displayName || "",
+        instagram: (obj.instagram || obj.ig || "").replace(/^@+/, "").trim(),
+        bio: obj.bio || obj.about || obj.description || "",
+        online: obj.online ?? false,
+    };
 }
 
 // ─── QR / Public ─────────────────────────────────────────────────
