@@ -38,13 +38,13 @@ export default function Connecting() {
             } catch (error) {
                 console.error(error);
             }
-            router.push(`/messages`);
+            router.replace(`/messages`);
         })();
     }, []);
 
     useEffect(() => {
         if (timeLeft <= 0) {
-            router.push("/messages");
+            router.replace("/messages");
         }
     }, [timeLeft]);
 
