@@ -62,7 +62,15 @@ export function useConversations() {
             const text = String(msg?.text ?? msg?.content ?? "");
             const lastAt = msg?.createdAt ?? msg?.created_at ?? new Date().toISOString();
 
-            setItems((prev) => prev.map((c) => (c.id === convId ? { ...c, lastMessage: text, lastAt } : c)));
+            setItems((prev) => {
+                const exists = prev.some((c) => c.id === convId);
+                if (!exists) {
+                    // New conversation we don't have yet — trigger a full refresh
+                    refresh(true);
+                    return prev;
+                }
+                return prev.map((c) => (c.id === convId ? { ...c, lastMessage: text, lastAt } : c));
+            });
         }
 
         function onConversationUpdated(data: unknown) {
@@ -98,6 +106,12 @@ export function useConversations() {
         socket.on("chat_message", onNewMessage);
         socket.on("conversation_updated", onConversationUpdated);
         socket.on("presence", onPresence);
+        // When the other party accepts a request, the backend may emit these events
+        function onRequestAccepted() { refresh(true); }
+        socket.on("request_accepted", onRequestAccepted);
+        socket.on("match_accepted", onRequestAccepted);
+        socket.on("conversation_created", onRequestAccepted);
+        socket.on("new_conversation", onRequestAccepted);
 
         if (socket.connected) onConnected();
 
@@ -109,6 +123,10 @@ export function useConversations() {
             socket.off("chat_message", onNewMessage);
             socket.off("conversation_updated", onConversationUpdated);
             socket.off("presence", onPresence);
+            socket.off("request_accepted", onRequestAccepted);
+            socket.off("match_accepted", onRequestAccepted);
+            socket.off("conversation_created", onRequestAccepted);
+            socket.off("new_conversation", onRequestAccepted);
         };
     }, [refresh]);
 
@@ -116,9 +134,11 @@ export function useConversations() {
 
     useEffect(() => {
         if (pollTimer.current) clearInterval(pollTimer.current);
+        // Always poll — even when WS is connected the backend might not emit
+        // a dedicated event when a new conversation is created (request accepted).
         pollTimer.current = setInterval(() => {
-            if (!wsConnected) refresh(true);
-        }, CONV_POLL_INTERVAL_MS);
+            refresh(true);
+        }, wsConnected ? CONV_POLL_INTERVAL_MS * 2 : CONV_POLL_INTERVAL_MS);
         return () => {
             if (pollTimer.current) {
                 clearInterval(pollTimer.current);

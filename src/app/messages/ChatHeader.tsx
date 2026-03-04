@@ -6,11 +6,14 @@ export default function ChatHeader({
   title,
   presence,
   wsConnected,
+  peerId,
 }: {
   title: string;
   presence?: "online" | "offline";
   /** Whether the realtime WebSocket is connected. */
   wsConnected?: boolean;
+  /** Session / user ID of the peer — used to link to their profile. */
+  peerId?: string | null;
 }) {
   const isOnline = presence === "online";
 
@@ -26,7 +29,13 @@ export default function ChatHeader({
         </Link>
 
         <div className="flex-1 min-w-0">
-          <p className="font-semibold leading-5 truncate">{title}</p>
+          {peerId ? (
+            <Link href={`/profile/${peerId}`} className="font-semibold leading-5 truncate block hover:underline">
+              {title}
+            </Link>
+          ) : (
+            <p className="font-semibold leading-5 truncate">{title}</p>
+          )}
 
           <div className="flex items-center gap-1.5">
             {/* Presence dot */}

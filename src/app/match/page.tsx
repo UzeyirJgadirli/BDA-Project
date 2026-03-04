@@ -93,6 +93,14 @@ export default function Match() {
 
             setMatchRequestLoading(true);
 
+            // Save the target user's nickname so the chat can display it
+            // once the receiver accepts and the conversation is created.
+            try {
+                const pending = JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
+                pending[selectedUser.sessionId] = selectedUser.nickname;
+                localStorage.setItem("pending_peer_names", JSON.stringify(pending));
+            } catch {}
+
             router.push(`/matching/${selectedUser.sessionId}`);
         } catch (error) {
             console.error(error);

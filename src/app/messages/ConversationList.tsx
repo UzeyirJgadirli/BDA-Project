@@ -10,10 +10,20 @@ type Conversation = {
     unreadCount?: number;
 };
 
-/** Read stored peer names from localStorage (set when accepting requests). */
+/** Read stored peer names from localStorage (set when accepting requests or resolved from pending). */
 function getSavedPeerNames(): Record<string, string> {
     try {
-        return JSON.parse(localStorage.getItem("peer_names") || "{}");
+        const peers = JSON.parse(localStorage.getItem("peer_names") || "{}");
+        return peers;
+    } catch {
+        return {};
+    }
+}
+
+/** Read the pending_peer_names map (set when the sender selects a user on the match page). */
+function getPendingPeerNames(): Record<string, string> {
+    try {
+        return JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
     } catch {
         return {};
     }
@@ -23,12 +33,17 @@ export default function ConversationList({ conversations }: { conversations: Con
     const [peerNames, setPeerNames] = useState<Record<string, string>>({});
 
     useEffect(() => {
-        setPeerNames(getSavedPeerNames());
-    }, []);
+        // Merge both peer_names (set by receiver on accept) and pending_peer_names (set by sender on match)
+        const saved = getSavedPeerNames();
+        const pending = getPendingPeerNames();
+        setPeerNames({ ...pending, ...saved }); // saved takes priority
+    }, [conversations]);
 
     function resolveTitle(c: Conversation): string {
         if (c.title && c.title !== "Unknown") return c.title;
-        return peerNames[c.id] || c.title;
+        // Also check the peer_names map keyed by conversationId
+        if (peerNames[c.id] && peerNames[c.id] !== "Unknown") return peerNames[c.id];
+        return c.title;
     }
 
     return (

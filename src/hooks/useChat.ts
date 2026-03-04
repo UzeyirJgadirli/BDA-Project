@@ -23,6 +23,8 @@ export function useChat(conversationId: string) {
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   /** Name of the other person, derived from their messages' senderName. */
   const [peerName, setPeerName] = useState<string | null>(null);
+  /** Session / user ID of the other person, derived from their messages' senderId. */
+  const [peerId, setPeerId] = useState<string | null>(null);
   /** Online status of the other person, tracked via WS presence events. */
   const [peerOnline, setPeerOnline] = useState<boolean>(false);
 
@@ -58,7 +60,7 @@ export function useChat(conversationId: string) {
         (m) =>
           m.id.startsWith("optimistic-") &&
           m.text === incoming.text &&
-          m.senderId === incoming.senderId
+          m.senderId === incoming.senderId,
       );
       if (byOptimistic !== -1) {
         const next = [...prev];
@@ -88,14 +90,17 @@ export function useChat(conversationId: string) {
         // Re-stamp senderId for messages we know we sent, so they always
         // appear on the right even if the server uses a different ID format.
         const stamped = items.map((m) =>
-          myMessageIds.current.has(m.id) ? { ...m, senderId: meId } : m
+          myMessageIds.current.has(m.id) ? { ...m, senderId: meId } : m,
         );
         setMessages(stamped);
-        // Derive peer name from the first message that isn't ours
+        // Derive peer name and ID from the first message that isn't ours
         const peerMsg = stamped.find(
-          (m) => String(m.senderId) !== String(meId) && m.senderName
+          (m) => String(m.senderId) !== String(meId),
         );
         if (peerMsg?.senderName) setPeerName(peerMsg.senderName);
+        if (peerMsg?.senderId && String(peerMsg.senderId) !== String(meId)) {
+          setPeerId(peerMsg.senderId);
+        }
       } catch (e: any) {
         // Disable all future silent polls on any error (5xx, 4xx, network, etc.)
         if (silent) {
@@ -107,7 +112,7 @@ export function useChat(conversationId: string) {
         if (!silent) setLoading(false);
       }
     },
-    [conversationId]
+    [conversationId],
   );
 
   // Debug: log meId so we can confirm it matches message senderIds
@@ -156,15 +161,28 @@ export function useChat(conversationId: string) {
       if (convId && convId !== conversationId) return;
 
       const incomingSenderId = String(
-        msg.senderId ?? msg.sender_id ?? msg.sender?.id ?? msg.fromUserId ?? "unknown"
+        msg.senderId ??
+          msg.sender_id ??
+          msg.sender?.id ??
+          msg.fromUserId ??
+          "unknown",
       );
       const incomingSenderName: string | undefined =
-        msg.senderName ?? msg.sender?.nickname ?? msg.sender?.name ??
-        msg.fromUser?.nickname ?? msg.fromUser?.name ?? undefined;
+        msg.senderName ??
+        msg.senderNickname ?? // backend may use this
+        msg.nickname ?? // backend may send top-level nickname (like your screenshot)
+        msg.sender?.nickname ??
+        msg.sender?.name ??
+        msg.fromUser?.nickname ??
+        msg.fromUser?.name ??
+        undefined;
 
-      // If this message is from the other person, capture their name
-      if (incomingSenderId !== String(meId) && incomingSenderName) {
-        setPeerName(incomingSenderName);
+      // If this message is from the other person, capture their name and ID
+      if (incomingSenderId !== String(meId)) {
+        setPeerId(incomingSenderId);
+        if (incomingSenderName) {
+          setPeerName(incomingSenderName);
+        }
         setPeerOnline(true); // they just sent a message — they're clearly online
       }
 
@@ -175,7 +193,10 @@ export function useChat(conversationId: string) {
         senderName: incomingSenderName,
         text: String(msg.text ?? msg.content ?? ""),
         createdAt:
-          msg.createdAt ?? msg.created_at ?? msg.timestamp ?? new Date().toISOString(),
+          msg.createdAt ??
+          msg.created_at ??
+          msg.timestamp ??
+          new Date().toISOString(),
         status: "sent",
       });
     }
@@ -183,7 +204,8 @@ export function useChat(conversationId: string) {
     function onPresence(data: unknown) {
       const raw = data as any;
       // Some backends scope presence to a conversation, others are global
-      const convId = raw?.conversationId ?? raw?.conversation_id ?? raw?.chatId ?? "";
+      const convId =
+        raw?.conversationId ?? raw?.conversation_id ?? raw?.chatId ?? "";
       if (convId && convId !== conversationId) return;
       const isOnline =
         raw?.status === "online" ||
@@ -209,7 +231,7 @@ export function useChat(conversationId: string) {
       if (!userId || userId === meId) return;
 
       setTypingUsers((prev) =>
-        prev.includes(userId) ? prev : [...prev, userId]
+        prev.includes(userId) ? prev : [...prev, userId],
       );
 
       // Auto-clear after 3 seconds of silence
@@ -313,14 +335,16 @@ export function useChat(conversationId: string) {
       // than what is stored in localStorage, which would push the bubble to the left.
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === optimistic.id ? { ...saved, senderId: meId, status: "sent" } : m
-        )
+          m.id === optimistic.id
+            ? { ...saved, senderId: meId, status: "sent" }
+            : m,
+        ),
       );
     } catch (e: any) {
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === optimistic.id ? { ...m, status: "failed" } : m
-        )
+          m.id === optimistic.id ? { ...m, status: "failed" } : m,
+        ),
       );
       setError(e?.message || "Failed to send");
     } finally {
@@ -342,6 +366,8 @@ export function useChat(conversationId: string) {
     meId,
     /** Name of the other person in this conversation (from their messages). */
     peerName,
+    /** Session / user ID of the other person. */
+    peerId,
     /** Whether the other person is currently online (from WS presence). */
     peerOnline,
   };

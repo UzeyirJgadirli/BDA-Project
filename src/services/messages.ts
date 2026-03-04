@@ -74,6 +74,8 @@ function normalizeConversation(raw: any): Conversation | null {
     asString(raw?.participants?.[0]?.nickname) ??
     asString(raw?.otherNickname) ??
     asString(raw?.peerNickname) ??
+    pickPeerFromParticipants(raw) ??
+    lookupPendingPeerName(raw) ??
     deepFindNickname(raw) ??
     "Unknown";
 
@@ -107,6 +109,9 @@ function normalizeConversation(raw: any): Conversation | null {
   const unreadCount =
     asNumber(raw?.unreadCount) ?? asNumber(raw?.unread_count) ?? 0;
 
+  // Extract peer's session/user ID
+  const peerId = extractPeerId(raw);
+
   return {
     id,
     title,
@@ -115,6 +120,7 @@ function normalizeConversation(raw: any): Conversation | null {
     lastAt,
     unreadCount,
     avatarUrl: asString(raw?.avatarUrl) ?? asString(raw?.avatar) ?? null,
+    peerId,
   };
 }
 
@@ -375,3 +381,135 @@ export async function sendMessage(
 
   return normalized;
 }
+
+function extractPeerId(raw: any): string | null {
+  const meId = getMeIdFromStorage();
+
+  // Direct "other user" ID fields
+  const direct =
+    asString(raw?.otherUserId) ??
+    asString(raw?.otherSessionId) ??
+    asString(raw?.peerSessionId) ??
+    asString(raw?.peerId) ??
+    asString(raw?.partnerId) ??
+    asString(raw?.otherUser?.id) ??
+    asString(raw?.otherUser?.sessionId) ??
+    asString(raw?.peer?.id) ??
+    asString(raw?.peer?.sessionId) ??
+    asString(raw?.partner?.id) ??
+    asString(raw?.partner?.sessionId) ??
+    null;
+  if (direct) return direct;
+
+  // From participants array — find the one that isn't me
+  const parts = raw?.participants ?? raw?.members ?? raw?.users;
+  if (Array.isArray(parts)) {
+    for (const p of parts) {
+      const pid = String(p?.id ?? p?.sessionId ?? p?.userId ?? (typeof p === "string" ? p : ""));
+      if (pid && pid !== String(meId)) return pid;
+    }
+  }
+  return null;
+}
+
+function getMeIdFromStorage(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    // Prefer your existing helper if available, but services.ts can read localStorage too
+    const userSession = JSON.parse(localStorage.getItem("userSession") || "{}");
+    return (
+      String(userSession?.user?.id ?? "") ||
+      String(userSession?.user?.sessionId ?? "") ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function pickPeerFromParticipants(raw: any): string | null {
+  const meId = getMeIdFromStorage();
+  const parts = raw?.participants ?? raw?.members ?? raw?.users;
+
+  if (!Array.isArray(parts) || !parts.length) return null;
+
+  // participants may be objects or ids
+  const peer =
+    parts.find((p: any) => {
+      const pid = String(p?.id ?? p?.sessionId ?? p?.userId ?? p);
+      return pid && pid !== String(meId);
+    }) ?? parts[0];
+
+  // Try common name fields
+  return (
+    asString(peer?.nickname) ??
+    asString(peer?.name) ??
+    asString(peer?.username) ??
+    asString(peer?.displayName) ??
+    asString(peer?.display_name) ??
+    null
+  );
+}
+
+/**
+ * Tries to resolve a peer name from the `pending_peer_names` localStorage map.
+ * This map is populated by the match page when the sender selects a user.
+ * If found, also copies the resolved name into `peer_names[conversationId]`
+ * so downstream components (ConversationList, ChatPage) can use it directly.
+ */
+function lookupPendingPeerName(raw: any): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const pending = JSON.parse(localStorage.getItem("pending_peer_names") || "{}");
+    if (!Object.keys(pending).length) return null;
+
+    const meId = getMeIdFromStorage();
+    const convId =
+      asString(raw?.id) ??
+      asString(raw?.conversationId) ??
+      asString(raw?._id) ??
+      asString(raw?.chatId);
+
+    // Helper: when we find a match, also persist to peer_names for future use
+    const persistAndReturn = (name: string): string => {
+      if (convId) {
+        try {
+          const peers = JSON.parse(localStorage.getItem("peer_names") || "{}");
+          peers[convId] = name;
+          localStorage.setItem("peer_names", JSON.stringify(peers));
+        } catch {}
+      }
+      return name;
+    };
+
+    // 1) Check participants array
+    const parts = raw?.participants ?? raw?.members ?? raw?.users;
+    if (Array.isArray(parts)) {
+      for (const p of parts) {
+        const pid = String(p?.id ?? p?.sessionId ?? p?.userId ?? p);
+        if (pid && pid !== String(meId) && pending[pid]) {
+          return persistAndReturn(pending[pid]);
+        }
+      }
+    }
+
+    // 2) Check direct "other user" ID fields
+    const candidateIds = [
+      raw?.otherUserId, raw?.otherSessionId, raw?.peerSessionId,
+      raw?.partnerId, raw?.partnerSessionId,
+      raw?.otherUser?.id, raw?.otherUser?.sessionId,
+      raw?.peer?.id, raw?.peer?.sessionId,
+      raw?.partner?.id, raw?.partner?.sessionId,
+      raw?.toSessionId, raw?.toUserId,
+      raw?.receiverId, raw?.receiverSessionId,
+    ];
+    for (const cid of candidateIds) {
+      const id = asString(cid);
+      if (id && pending[id]) {
+        return persistAndReturn(pending[id]);
+      }
+    }
+  } catch {}
+  return null;
+}
+

@@ -11,6 +11,8 @@ export type Conversation = {
   lastAt?: string;        // ISO
   unreadCount?: number;
   avatarUrl?: string | null;
+  /** Session / user ID of the other person in the conversation. */
+  peerId?: string | null;
 };
 
 export type Message = {
