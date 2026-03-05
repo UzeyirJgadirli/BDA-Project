@@ -17,6 +17,83 @@ const MESSAGE_LIMIT = 30;
 /** Show a warning after this many sent messages. */
 const MESSAGE_WARNING_THRESHOLD = 15;
 
+function readMyIdsFromStorage(): Set<string> {
+  const ids = new Set<string>();
+  const primary = getMyUserId();
+  if (primary) ids.add(String(primary));
+  if (typeof window === "undefined") return ids;
+
+  try {
+    const raw = localStorage.getItem("userSession");
+    if (!raw) return ids;
+    const parsed = JSON.parse(raw);
+    const u = parsed?.user ?? parsed;
+    const candidates = [
+      u?.id,
+      u?.userId,
+      u?.sessionId,
+      u?.session_id,
+      u?.user_id,
+      u?._id,
+      u?.uuid,
+      parsed?.id,
+      parsed?.userId,
+      parsed?.sessionId,
+      parsed?.session_id,
+      parsed?.user_id,
+      parsed?._id,
+      parsed?.uuid,
+    ];
+    for (const candidate of candidates) {
+      if (candidate !== null && candidate !== undefined && candidate !== "") {
+        ids.add(String(candidate));
+      }
+    }
+  } catch {
+    // Keep best-effort IDs from getMyUserId()
+  }
+
+  // Include the server-assigned sender ID persisted from previous sends.
+  // This is critical: the server may use a different ID format than what
+  // is stored in userSession, causing isMine() to fail after navigation.
+  try {
+    const serverSenderId = localStorage.getItem("my_server_sender_id");
+    if (serverSenderId) ids.add(serverSenderId);
+  } catch {}
+
+  return ids;
+}
+
+/** Storage key for persisted sent-message IDs per conversation. */
+function sentIdsKey(conversationId: string): string {
+  return `chat_sent_ids_${conversationId}`;
+}
+
+/** Persist a confirmed message ID so it survives component remount. */
+function persistSentId(conversationId: string, id: string): void {
+  if (!id || id.startsWith("optimistic-")) return;
+  try {
+    const key = sentIdsKey(conversationId);
+    const raw = localStorage.getItem(key);
+    const ids: string[] = raw ? JSON.parse(raw) : [];
+    if (!ids.includes(id)) {
+      ids.push(id);
+      if (ids.length > 200) ids.splice(0, ids.length - 200);
+      localStorage.setItem(key, JSON.stringify(ids));
+    }
+  } catch {}
+}
+
+/** Load persisted sent-message IDs for a conversation. */
+function loadSentIds(conversationId: string): Set<string> {
+  try {
+    const key = sentIdsKey(conversationId);
+    const raw = typeof window !== "undefined" ? localStorage.getItem(key) : null;
+    if (raw) return new Set(JSON.parse(raw) as string[]);
+  } catch {}
+  return new Set();
+}
+
 export function useChat(conversationId: string) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,9 +121,16 @@ export function useChat(conversationId: string) {
    * since the server's senderId format may differ from meId in localStorage.
    */
   const myMessageIds = useRef<Set<string>>(new Set());
+  /** True after we've restored persisted sent IDs into myMessageIds. */
+  const sentIdsRestored = useRef(false);
 
   // Read the real user ID from localStorage – falls back to "me" in mock mode.
-  const meId = useMemo(() => getMyUserId() ?? "me", []);
+  const myIds = useMemo(() => readMyIdsFromStorage(), []);
+  const meId = useMemo(() => Array.from(myIds)[0] ?? "me", [myIds]);
+  const isMine = useCallback(
+    (id: unknown) => id !== null && id !== undefined && myIds.has(String(id)),
+    [myIds],
+  );
 
   // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -95,15 +179,15 @@ export function useChat(conversationId: string) {
         // Re-stamp senderId for messages we know we sent, so they always
         // appear on the right even if the server uses a different ID format.
         const stamped = items.map((m) =>
-          myMessageIds.current.has(m.id) ? { ...m, senderId: meId } : m,
+          myMessageIds.current.has(m.id) || isMine(m.senderId)
+            ? { ...m, senderId: meId }
+            : m,
         );
         setMessages(stamped);
         // Derive peer name and ID from the first message that isn't ours
-        const peerMsg = stamped.find(
-          (m) => String(m.senderId) !== String(meId),
-        );
+        const peerMsg = stamped.find((m) => !isMine(m.senderId));
         if (peerMsg?.senderName) setPeerName(peerMsg.senderName);
-        if (peerMsg?.senderId && String(peerMsg.senderId) !== String(meId)) {
+        if (peerMsg?.senderId && !isMine(peerMsg.senderId)) {
           setPeerId(peerMsg.senderId);
         }
       } catch (e: any) {
@@ -117,7 +201,7 @@ export function useChat(conversationId: string) {
         if (!silent) setLoading(false);
       }
     },
-    [conversationId],
+    [conversationId, isMine, meId],
   );
 
   // Debug: log meId so we can confirm it matches message senderIds
@@ -126,6 +210,16 @@ export function useChat(conversationId: string) {
       console.debug("[useChat] meId:", meId);
     }
   }, [meId]);
+
+  // Restore persisted sent-message IDs before the initial load so that
+  // load() can correctly re-stamp our own messages on the right side.
+  useEffect(() => {
+    if (!sentIdsRestored.current) {
+      const restored = loadSentIds(conversationId);
+      restored.forEach((id) => myMessageIds.current.add(id));
+      sentIdsRestored.current = true;
+    }
+  }, [conversationId]);
 
   // Initial fetch
   useEffect(() => {
@@ -183,7 +277,7 @@ export function useChat(conversationId: string) {
         undefined;
 
       // If this message is from the other person, capture their name and ID
-      if (incomingSenderId !== String(meId)) {
+      if (!isMine(incomingSenderId)) {
         setPeerId(incomingSenderId);
         if (incomingSenderName) {
           setPeerName(incomingSenderName);
@@ -194,7 +288,7 @@ export function useChat(conversationId: string) {
       upsertMessage({
         id: String(msg.id),
         conversationId,
-        senderId: incomingSenderId,
+        senderId: isMine(incomingSenderId) ? meId : incomingSenderId,
         senderName: incomingSenderName,
         text: String(msg.text ?? msg.content ?? ""),
         createdAt:
@@ -215,7 +309,7 @@ export function useChat(conversationId: string) {
 
       // Ignore presence events about ourselves
       const eventUserId = String(raw?.userId ?? raw?.user_id ?? raw?.senderId ?? raw?.sender_id ?? "");
-      if (eventUserId && eventUserId === String(meId)) return;
+      if (eventUserId && isMine(eventUserId)) return;
 
       const eventType: string = raw?.type ?? raw?.event ?? raw?.action ?? "";
 
@@ -244,7 +338,7 @@ export function useChat(conversationId: string) {
       if (convId && convId !== conversationId) return;
 
       const userId = String(raw?.userId ?? raw?.senderId ?? raw?.user_id ?? "");
-      if (!userId || userId === meId) return;
+      if (!userId || isMine(userId)) return;
 
       setTypingUsers((prev) =>
         prev.includes(userId) ? prev : [...prev, userId],
@@ -286,7 +380,7 @@ export function useChat(conversationId: string) {
       socket.off("user_offline", onPresence);
       socket.send({ type: "leave", conversationId });
     };
-  }, [conversationId, meId, load, upsertMessage]);
+  }, [conversationId, isMine, load, meId, upsertMessage]);
 
   // ─── Fallback polling (while WS is disconnected) ─────────────────────────────
 
@@ -354,7 +448,17 @@ export function useChat(conversationId: string) {
     try {
       const saved = await sendMessage({ conversationId, text }, token);
       // Record the real server ID so load() can restamp it after a refresh.
-      if (saved.id) myMessageIds.current.add(saved.id);
+      if (saved.id) {
+        myMessageIds.current.add(saved.id);
+        persistSentId(conversationId, saved.id);
+      }
+      // Persist the server-assigned senderId so isMine() keeps working
+      // after the user navigates away from this chat and comes back.
+      const sId = saved.senderId;
+      if (sId && sId !== "unknown" && !sId.startsWith("optimistic-") && !sId.startsWith("sent-")) {
+        try { localStorage.setItem("my_server_sender_id", sId); } catch {}
+        myIds.add(sId); // update the live Set so in-flight WS echoes are recognised
+      }
       // Keep senderId as meId — the server may return a different ID format
       // than what is stored in localStorage, which would push the bubble to the left.
       setMessages((prev) =>
@@ -385,8 +489,8 @@ export function useChat(conversationId: string) {
   // ─── Message limit tracking ───────────────────────────────────────────────
 
   const mySentCount = useMemo(
-    () => messages.filter((m) => String(m.senderId) === String(meId) && !m.id.startsWith("optimistic-")).length,
-    [messages, meId],
+    () => messages.filter((m) => isMine(m.senderId) && !m.id.startsWith("optimistic-")).length,
+    [isMine, messages],
   );
   const limitReached = mySentCount >= MESSAGE_LIMIT || error === "MESSAGE_LIMIT_REACHED";
   const showWarning = mySentCount >= MESSAGE_WARNING_THRESHOLD && mySentCount < MESSAGE_LIMIT;
